@@ -397,6 +397,8 @@ export default function Camera() {
   const [noPose,      setNoPose]      = useState(false)
   const [muted,       setMuted]       = useState(false)
   const [started,     setStarted]     = useState(false)
+  const [analysisState, setAnalysisState] = useState('idle') // 'idle'|'loading'|'done'|'error'
+  const [analysisText,  setAnalysisText]  = useState('')
 
   useEffect(() => { if (!exercise) navigate('/select') }, [])
 
@@ -602,6 +604,84 @@ export default function Camera() {
     navigate('/results', { state: { exercise, score, corrections, live: true } })
   }
 
+  function captureSnapshot() {
+    const vid = videoRef.current
+    if (!vid || vid.readyState < 2) return null
+    const tmp = document.createElement('canvas')
+    tmp.width  = vid.videoWidth
+    tmp.height = vid.videoHeight
+    tmp.getContext('2d').drawImage(vid, 0, 0)
+    return tmp.toDataURL('image/jpeg', 0.85).replace(/^data:image\/jpeg;base64,/, '')
+  }
+
+  function buildPrompt(ex, name) {
+    const nameRef = name ? `${name}'s` : "the athlete's"
+    return `You are an expert personal trainer. Analyze ${nameRef} ${ex.name} form from this image.
+
+Provide your feedback in this format:
+
+**Form Score: [X]/100**
+
+**Strengths:**
+- [what they're doing well]
+
+**Top Corrections:**
+1. [Most critical issue] — [specific fix and why it matters]
+2. [Second issue if present] — [specific fix]
+3. [Third issue if present] — [specific fix]
+
+**Coach's Tip:**
+[One actionable sentence to immediately improve their form]
+
+Be specific, encouraging, and focus only on what's visible in the image.`
+  }
+
+  async function getFullAnalysis() {
+    const base64 = captureSnapshot()
+    if (!base64) return
+    setAnalysisState('loading')
+    setAnalysisText('')
+    const apiKey = import.meta.env.VITE_ANTHROPIC_API_KEY
+    if (!apiKey) {
+      setAnalysisState('error')
+      setAnalysisText('API key not configured. Add VITE_ANTHROPIC_API_KEY to your .env file.')
+      return
+    }
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-5',
+          max_tokens: 1024,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+              { type: 'text', text: buildPrompt(exercise, userName) },
+            ],
+          }],
+        }),
+      })
+      if (!res.ok) {
+        const errText = await res.text()
+        throw new Error(errText)
+      }
+      const data = await res.json()
+      setAnalysisText(data.content[0].text)
+      setAnalysisState('done')
+    } catch (err) {
+      console.error('Analysis error:', err)
+      setAnalysisState('error')
+      setAnalysisText('Analysis failed. Please check your API key and try again.')
+    }
+  }
+
   if (!exercise) return null
 
   const scoreColor = score === null ? '' : score >= 80 ? 'score-good' : score >= 60 ? 'score-ok' : 'score-bad'
@@ -687,39 +767,90 @@ export default function Camera() {
 
       {/* ── Footer controls ── */}
       <div className="cam-footer">
-        <button className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
-            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
-          </svg>
-        </button>
+        {started && (
+          <button
+            className="cam-analysis-btn"
+            onClick={getFullAnalysis}
+            disabled={analysisState === 'loading'}
+          >
+            {analysisState === 'loading' ? (
+              <>
+                <div className="cam-btn-spinner" />
+                Analyzing…
+              </>
+            ) : (
+              <>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                </svg>
+                Get Full Analysis
+              </>
+            )}
+          </button>
+        )}
 
-        <button className="cam-finish-btn btn-primary" onClick={finish}>
-          Finish &amp; See Results
-        </button>
+        <div className="cam-footer-controls">
+          <button className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
+              <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+            </svg>
+          </button>
 
-        <button
-          className={`cam-icon-btn cam-mute-btn${muted ? ' cam-muted' : ''}`}
-          onClick={toggleMute}
-          aria-label={muted ? 'Unmute voice' : 'Mute voice'}
-        >
-          {muted ? (
-            // Speaker with X
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <line x1="23" y1="9" x2="17" y2="15"/>
-              <line x1="17" y1="9" x2="23" y2="15"/>
-            </svg>
-          ) : (
-            // Speaker with waves
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-            </svg>
-          )}
-        </button>
+          <button className="cam-finish-btn btn-primary" onClick={finish}>
+            Finish &amp; See Results
+          </button>
+
+          <button
+            className={`cam-icon-btn cam-mute-btn${muted ? ' cam-muted' : ''}`}
+            onClick={toggleMute}
+            aria-label={muted ? 'Unmute voice' : 'Mute voice'}
+          >
+            {muted ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <line x1="23" y1="9" x2="17" y2="15"/>
+                <line x1="17" y1="9" x2="23" y2="15"/>
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+            )}
+          </button>
+        </div>
       </div>
+
+      {/* ── Analysis overlay ── */}
+      {analysisState !== 'idle' && (
+        <div className="cam-analysis-overlay" onClick={e => { if (e.target === e.currentTarget) setAnalysisState('idle') }}>
+          <div className="cam-analysis-sheet">
+            <div className="cam-analysis-header">
+              <h3 className="cam-analysis-title">AI Form Analysis</h3>
+              <button className="cam-analysis-close" onClick={() => setAnalysisState('idle')} aria-label="Close">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
+
+            {analysisState === 'loading' && (
+              <div className="cam-analysis-loading">
+                <div className="cam-spinner" />
+                <p>Analyzing your {exercise.name} form…</p>
+              </div>
+            )}
+
+            {(analysisState === 'done' || analysisState === 'error') && (
+              <div className="cam-analysis-body">
+                <p className="cam-analysis-text">{analysisText}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
