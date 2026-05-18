@@ -34,6 +34,22 @@ const JOINTS = [
   L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE,
 ]
 
+// The 8 landmarks that must all exceed visibility 0.7 for confident pose detection
+const CONFIDENCE_LANDMARKS = [
+  L.L_SHOULDER, L.R_SHOULDER,
+  L.L_HIP,      L.R_HIP,
+  L.L_KNEE,     L.R_KNEE,
+  L.L_ANKLE,    L.R_ANKLE,
+]
+
+function hasGoodPoseConfidence(lm) {
+  let visible = 0
+  for (const idx of CONFIDENCE_LANDMARKS) {
+    if (lm[idx] && (lm[idx].visibility ?? 0) >= 0.7) visible++
+  }
+  return visible >= 8
+}
+
 // ─── Voice coaching ──────────────────────────────────────────────────────────
 
 // Maps raw correction text → spoken coaching phrase.
@@ -546,10 +562,19 @@ export default function Camera() {
           ctx.clearRect(0, 0, cvs.width, cvs.height)
 
           if (results.poseLandmarks?.length) {
+            const lm = results.poseLandmarks
+
+            if (!hasGoodPoseConfidence(lm)) {
+              // Landmarks present but below confidence threshold — silence and warn
+              noPoseTimerRef.current = setTimeout(() => {
+                if (mountedRef.current) setNoPose(true)
+              }, 500)
+              return
+            }
+
             clearTimeout(noPoseTimerRef.current)
             setNoPose(false)
 
-            const lm       = results.poseLandmarks
             const analysis = analyzeExercise(exercise, lm)
             scoreRef.current = smoothScore(scoreRef.current, analysis.score)
 
@@ -625,9 +650,7 @@ export default function Camera() {
       return
     }
 
-    const userText = userName
-      ? `My name is ${userName}. I'm doing ${exercise.name}.`
-      : `I'm doing ${exercise.name}.`
+    const systemPrompt = `You are an expert personal trainer. First, look at this image carefully. If you cannot clearly see a human person performing an exercise, respond with exactly: 'NO_HUMAN_DETECTED'. If you can see a person, analyze their ${exercise.name} form and give Raghav specific corrections in 3-4 sentences. Be direct and encouraging. Focus on posture, alignment, and form mistakes you can actually see.`
 
     try {
       const res = await fetch(
@@ -636,15 +659,11 @@ export default function Camera() {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            system_instruction: {
-              parts: [{
-                text: "You are an expert personal trainer. Analyze the user's workout form in this photo and give specific, actionable corrections in 3-4 sentences. Use the user's name if provided. Be direct and encouraging.",
-              }],
-            },
+            system_instruction: { parts: [{ text: systemPrompt }] },
             contents: [{
               parts: [
                 { inline_data: { mimeType: 'image/jpeg', data: base64 } },
-                { text: userText },
+                { text: 'Please analyze my form.' },
               ],
             }],
           }),
@@ -654,7 +673,10 @@ export default function Camera() {
       console.log('[FormAI] Gemini response status:', res.status, responseText)
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${responseText}`)
       const data = JSON.parse(responseText)
-      const geminiAnalysis = data.candidates[0].content.parts[0].text
+      const geminiText = data.candidates[0].content.parts[0].text.trim()
+      const geminiAnalysis = geminiText.includes('NO_HUMAN_DETECTED')
+        ? "Couldn't analyze — make sure your full body is visible in the frame and try again."
+        : geminiText
       navigate('/results', { state: { exercise, score, corrections, live: true, geminiAnalysis } })
     } catch (err) {
       console.error('[FormAI] End session error:', err)
@@ -728,7 +750,7 @@ export default function Camera() {
 
       {/* ── No pose hint ── */}
       {status === 'detecting' && started && noPose && (
-        <div className="cam-no-pose">Step back so your full body is visible</div>
+        <div className="cam-no-pose">No person detected — step back so your full body is visible</div>
       )}
 
       {/* ── Ending: Gemini loading overlay ── */}
