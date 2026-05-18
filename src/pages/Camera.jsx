@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 
-// MediaPipe landmark indices
+// ─── MediaPipe landmark indices ──────────────────────────────────────────────
+
 const L = {
   NOSE: 0, L_EAR: 7, R_EAR: 8,
   L_SHOULDER: 11, R_SHOULDER: 12,
@@ -33,6 +34,79 @@ const JOINTS = [
   L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE,
 ]
 
+// ─── Voice coaching ──────────────────────────────────────────────────────────
+
+// Maps raw correction text → spoken coaching phrase.
+// null means the cue is visual-only and should not be spoken.
+const VOICE_SCRIPT = {
+  'Hips too high':                    'Hips too high — bring them down',
+  'Hips too low':                     'Hips too low — raise them up',
+  'Lower your hips slightly':         'Lower your hips just a touch',
+  'Raise your hips slightly':         'Raise your hips slightly',
+  'Head down — eyes to floor':        'Drop your head — eyes to the floor',
+  "Neutral neck — don't crane up":    'Keep a neutral neck — don\'t look up',
+  'Core tight — great form!':         null,
+  'Keep breathing steadily':          null,
+  'Squat deeper':                     'Squat a little deeper',
+  "Don't go past comfortable depth":  null,
+  'Left knee caving in':              'Left knee caving in — push it out',
+  'Right knee caving in':             'Right knee caving in — push it out',
+  'Chest up — back too rounded':      'Chest up — your back is rounding',
+  'Hips sagging':                     'Hips are sagging — tighten your core',
+  'Arms too far — slow the descent':  'Slow down — tuck your elbows',
+  'Back rounded — hinge at hips':     'Hinge at the hips — keep your back flat',
+  'Keep bar close to body':           'Keep the bar close to your body',
+  'Press the bar fully overhead':     'Lock it out — press all the way overhead',
+  'Tuck your ribs — avoid arching':   'Tuck your ribs — avoid arching your back',
+  'Elbows flaring too wide':          'Elbows are flaring — tuck them in',
+  'Strong pull!':                     null,
+  'Solid squat!':                     null,
+  'Great push-up form!':              null,
+  'Solid bench press!':               null,
+  'Strong press!':                    null,
+}
+
+const GOOD_FORM_INTERVAL = 10_000  // ms between "good form" announcements
+const REPEAT_SUPPRESSION = 5_000   // ms before repeating the same correction
+
+function buildPhrases(name) {
+  const n = name ? `${name}, ` : ''
+  const goodForm = name ? `Great form ${name}, keep it up` : 'Great form — keep it up'
+  return { goodForm, prefix: n }
+}
+
+let preferredVoice = null
+
+function loadVoice() {
+  if (preferredVoice) return
+  const pick = () => {
+    const voices = window.speechSynthesis?.getVoices() ?? []
+    preferredVoice =
+      voices.find(v => /google.*english/i.test(v.name))    ||
+      voices.find(v => v.lang === 'en-GB' && !v.localService) ||
+      voices.find(v => v.lang === 'en-US' && !v.localService) ||
+      voices.find(v => v.lang.startsWith('en'))             ||
+      null
+  }
+  pick()
+  if (!preferredVoice) {
+    window.speechSynthesis.onvoiceschanged = () => { pick(); window.speechSynthesis.onvoiceschanged = null }
+  }
+}
+
+function speakPhrase(text) {
+  if (!window.speechSynthesis) return
+  window.speechSynthesis.cancel()
+  const utt = new SpeechSynthesisUtterance(text)
+  utt.voice  = preferredVoice
+  utt.rate   = 0.92
+  utt.pitch  = 1.0
+  utt.volume = 1.0
+  window.speechSynthesis.speak(utt)
+}
+
+// ─── Exercise analysers ──────────────────────────────────────────────────────
+
 function angleDeg(a, b, c) {
   const v1x = a.x - b.x, v1y = a.y - b.y
   const v2x = c.x - b.x, v2y = c.y - b.y
@@ -46,8 +120,6 @@ function mid(a, b) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
 
-// ─── Exercise analysers ──────────────────────────────────────────────────────
-
 function analyzePlank(lm) {
   const shoulder = mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER])
   const hip      = mid(lm[L.L_HIP],      lm[L.R_HIP])
@@ -56,7 +128,6 @@ function analyzePlank(lm) {
 
   const hipAngle  = angleDeg(shoulder, hip, ankle)
   const deviation = Math.abs(180 - hipAngle)
-
   const corrections = []
   let score = 100
 
@@ -75,7 +146,7 @@ function analyzePlank(lm) {
     corrections.push({ text: 'Head down — eyes to floor', severity: 'medium' })
     score -= 10
   } else if (headDrop < -0.06) {
-    corrections.push({ text: 'Neutral neck — don\'t crane up', severity: 'low' })
+    corrections.push({ text: "Neutral neck — don't crane up", severity: 'low' })
     score -= 5
   }
 
@@ -91,7 +162,6 @@ function analyzeSquat(lm) {
   const lKneeAngle = angleDeg(lm[L.L_HIP], lm[L.L_KNEE], lm[L.L_ANKLE])
   const rKneeAngle = angleDeg(lm[L.R_HIP], lm[L.R_KNEE], lm[L.R_ANKLE])
   const avgKnee    = (lKneeAngle + rKneeAngle) / 2
-
   const corrections = []
   let score = 100
 
@@ -99,7 +169,7 @@ function analyzeSquat(lm) {
     corrections.push({ text: 'Squat deeper', severity: 'medium' })
     score -= 15
   } else if (avgKnee < 70) {
-    corrections.push({ text: 'Don\'t go past comfortable depth', severity: 'low' })
+    corrections.push({ text: "Don't go past comfortable depth", severity: 'low' })
     score -= 5
   }
 
@@ -125,15 +195,14 @@ function analyzeSquat(lm) {
 }
 
 function analyzePushup(lm) {
-  const shoulder = mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER])
-  const hip      = mid(lm[L.L_HIP],      lm[L.R_HIP])
-  const ankle    = mid(lm[L.L_ANKLE],    lm[L.R_ANKLE])
-  const hipAngle = angleDeg(shoulder, hip, ankle)
+  const shoulder   = mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER])
+  const hip        = mid(lm[L.L_HIP],      lm[L.R_HIP])
+  const ankle      = mid(lm[L.L_ANKLE],    lm[L.R_ANKLE])
+  const hipAngle   = angleDeg(shoulder, hip, ankle)
   const elbowAngle = (
     angleDeg(lm[L.L_SHOULDER], lm[L.L_ELBOW], lm[L.L_WRIST]) +
     angleDeg(lm[L.R_SHOULDER], lm[L.R_ELBOW], lm[L.R_WRIST])
   ) / 2
-
   const corrections = []
   let score = 100
 
@@ -157,7 +226,6 @@ function analyzeDeadlift(lm) {
   const hip      = mid(lm[L.L_HIP],      lm[L.R_HIP])
   const knee     = mid(lm[L.L_KNEE],     lm[L.R_KNEE])
   const hipAngle = angleDeg(shoulder, hip, knee)
-
   const corrections = []
   let score = 100
 
@@ -177,9 +245,6 @@ function analyzeDeadlift(lm) {
 }
 
 function analyzeShoulderPress(lm) {
-  const lPress = angleDeg(lm[L.L_ELBOW], lm[L.L_SHOULDER], lm[L.L_HIP])
-  const rPress = angleDeg(lm[L.R_ELBOW], lm[L.R_SHOULDER], lm[L.R_HIP])
-
   const corrections = []
   let score = 100
 
@@ -207,7 +272,6 @@ function analyzeShoulderPress(lm) {
 function analyzeBench(lm) {
   const lElbow = angleDeg(lm[L.L_SHOULDER], lm[L.L_ELBOW], lm[L.L_WRIST])
   const rElbow = angleDeg(lm[L.R_SHOULDER], lm[L.R_ELBOW], lm[L.R_WRIST])
-
   const corrections = []
   let score = 100
 
@@ -241,10 +305,8 @@ function analyzeExercise(exercise, lm) {
 
 function drawSkeleton(ctx, lm, w, h, score) {
   const accent = score >= 80 ? '#00ff87' : score >= 60 ? '#ffaa00' : '#ff5050'
-
   ctx.save()
 
-  // Connections
   ctx.lineWidth = 3
   ctx.strokeStyle = accent
   ctx.globalAlpha = 0.85
@@ -257,7 +319,6 @@ function drawSkeleton(ctx, lm, w, h, score) {
     ctx.stroke()
   }
 
-  // Joint dots
   ctx.globalAlpha = 1
   for (const idx of JOINTS) {
     const p = lm[idx]
@@ -301,35 +362,84 @@ function smoothScore(prev, next) {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function Camera() {
-  const navigate   = useNavigate()
-  const location   = useLocation()
-  const exercise   = location.state?.exercise
+  const navigate  = useNavigate()
+  const location  = useLocation()
+  const exercise  = location.state?.exercise
 
-  const videoRef    = useRef(null)
-  const canvasRef   = useRef(null)
-  const poseRef     = useRef(null)
-  const streamRef   = useRef(null)
-  const rafRef      = useRef(null)
-  const mountedRef  = useRef(true)
-  const lastUiRef   = useRef(0)
-  const scoreRef    = useRef(null)
+  const videoRef       = useRef(null)
+  const canvasRef      = useRef(null)
+  const poseRef        = useRef(null)
+  const streamRef      = useRef(null)
+  const rafRef         = useRef(null)
+  const mountedRef     = useRef(true)
+  const lastUiRef      = useRef(0)
+  const scoreRef       = useRef(null)
+  const noPoseTimerRef = useRef(null)
+
+  // Voice state kept as refs so the onResults closure always reads current values
+  const mutedRef        = useRef(false)
+  const lastSpokenRef   = useRef({ text: '', time: 0 })
+  const lastGoodFormRef = useRef(0)
+  const userName        = localStorage.getItem('formai_name') || ''
+  const phrases         = buildPhrases(userName)
 
   const [status,      setStatus]      = useState('loading')
   const [facingMode,  setFacingMode]  = useState('environment')
   const [score,       setScore]       = useState(null)
   const [corrections, setCorrections] = useState([])
   const [noPose,      setNoPose]      = useState(false)
+  const [muted,       setMuted]       = useState(false)
 
-  const noPoseTimerRef = useRef(null)
+  useEffect(() => { if (!exercise) navigate('/select') }, [])
 
-  // Redirect if no exercise selected
-  useEffect(() => {
-    if (!exercise) navigate('/select')
-  }, [])
+  // ── Voice coaching ──────────────────────────────────────────────────────────
+
+  function maybeSpeak(detectedCorrections) {
+    if (mutedRef.current || !window.speechSynthesis) return
+
+    const now = Date.now()
+    const allGood = detectedCorrections.every(c => c.severity === 'good')
+
+    if (allGood) {
+      if (now - lastGoodFormRef.current >= GOOD_FORM_INTERVAL) {
+        lastGoodFormRef.current = now
+        lastSpokenRef.current   = { text: phrases.goodForm, time: now }
+        speakPhrase(phrases.goodForm)
+      }
+      return
+    }
+
+    // Speak the highest-priority actionable correction
+    const priority = detectedCorrections.find(c => c.severity === 'high') ||
+                     detectedCorrections.find(c => c.severity === 'medium') ||
+                     detectedCorrections.find(c => c.severity === 'low')
+
+    if (!priority) return
+
+    const basePhrase = VOICE_SCRIPT[priority.text]
+    if (!basePhrase) return  // visual-only cue
+
+    // Prepend name for a coach-like feel: "Yash, hips too high..."
+    const spokenPhrase = phrases.prefix + basePhrase
+
+    const { text: lastText, time: lastTime } = lastSpokenRef.current
+    if (spokenPhrase === lastText && now - lastTime < REPEAT_SUPPRESSION) return
+
+    lastSpokenRef.current = { text: spokenPhrase, time: now }
+    speakPhrase(spokenPhrase)
+  }
+
+  function toggleMute() {
+    const next = !mutedRef.current
+    mutedRef.current = next
+    setMuted(next)
+    if (next) window.speechSynthesis?.cancel()
+  }
+
+  // ── Camera stream ───────────────────────────────────────────────────────────
 
   const startStream = useCallback(async (mode) => {
-    if (streamRef.current)
-      streamRef.current.getTracks().forEach(t => t.stop())
+    streamRef.current?.getTracks().forEach(t => t.stop())
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -344,36 +454,31 @@ export default function Camera() {
     }
   }, [])
 
-  // Sync canvas size to video intrinsic size
   function syncCanvas() {
-    const vid = videoRef.current
-    const cvs = canvasRef.current
+    const vid = videoRef.current, cvs = canvasRef.current
     if (!vid || !cvs) return
-    const w = vid.videoWidth  || vid.clientWidth
+    const w = vid.videoWidth || vid.clientWidth
     const h = vid.videoHeight || vid.clientHeight
-    if (w && h && (cvs.width !== w || cvs.height !== h)) {
-      cvs.width  = w
-      cvs.height = h
-    }
+    if (w && h && (cvs.width !== w || cvs.height !== h)) { cvs.width = w; cvs.height = h }
   }
+
+  // ── Pose init ───────────────────────────────────────────────────────────────
 
   useEffect(() => {
     mountedRef.current = true
-    let localPose = null
+    loadVoice()
 
     async function init() {
       try {
         await loadScript(`${MP_CDN}/pose.js`)
         if (!mountedRef.current || !window.Pose) throw new Error('Pose not available')
 
-        localPose = new window.Pose({
-          locateFile: f => `${MP_CDN}/${f}`,
-        })
+        const localPose = new window.Pose({ locateFile: f => `${MP_CDN}/${f}` })
         localPose.setOptions({
-          modelComplexity:       1,
-          smoothLandmarks:       true,
-          enableSegmentation:    false,
-          smoothSegmentation:    false,
+          modelComplexity:        1,
+          smoothLandmarks:        true,
+          enableSegmentation:     false,
+          smoothSegmentation:     false,
           minDetectionConfidence: 0.5,
           minTrackingConfidence:  0.5,
         })
@@ -384,8 +489,7 @@ export default function Camera() {
           const cvs = canvasRef.current
           if (!cvs) return
           const ctx = cvs.getContext('2d')
-          const w = cvs.width, h = cvs.height
-          ctx.clearRect(0, 0, w, h)
+          ctx.clearRect(0, 0, cvs.width, cvs.height)
 
           if (results.poseLandmarks?.length) {
             clearTimeout(noPoseTimerRef.current)
@@ -395,13 +499,14 @@ export default function Camera() {
             const analysis = analyzeExercise(exercise, lm)
             scoreRef.current = smoothScore(scoreRef.current, analysis.score)
 
-            drawSkeleton(ctx, lm, w, h, scoreRef.current)
+            drawSkeleton(ctx, lm, cvs.width, cvs.height, scoreRef.current)
 
             const now = Date.now()
             if (now - lastUiRef.current > 200) {
               lastUiRef.current = now
               setScore(scoreRef.current)
               setCorrections(analysis.corrections)
+              maybeSpeak(analysis.corrections)
             }
           } else {
             noPoseTimerRef.current = setTimeout(() => {
@@ -437,6 +542,7 @@ export default function Camera() {
       clearTimeout(noPoseTimerRef.current)
       streamRef.current?.getTracks().forEach(t => t.stop())
       poseRef.current?.close?.()
+      window.speechSynthesis?.cancel()
     }
   }, [])
 
@@ -447,6 +553,7 @@ export default function Camera() {
   }
 
   function finish() {
+    window.speechSynthesis?.cancel()
     navigate('/results', { state: { exercise, score, corrections, live: true } })
   }
 
@@ -456,17 +563,10 @@ export default function Camera() {
 
   return (
     <div className="cam-root">
-      <video
-        ref={videoRef}
-        className="cam-video"
-        playsInline
-        muted
-        autoPlay
-        onLoadedMetadata={syncCanvas}
-      />
+      <video ref={videoRef} className="cam-video" playsInline muted autoPlay onLoadedMetadata={syncCanvas} />
       <canvas ref={canvasRef} className="cam-canvas" />
 
-      {/* ── Top header ── */}
+      {/* ── Header ── */}
       <div className="cam-header">
         <button className="cam-icon-btn" onClick={() => navigate('/select')} aria-label="Back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -474,16 +574,15 @@ export default function Camera() {
           </svg>
         </button>
 
-        <div className="cam-exercise-pill">
-          {exercise.emoji} {exercise.name}
-        </div>
+        <div className="cam-exercise-pill">{exercise.emoji} {exercise.name}</div>
 
-        {score !== null && (
-          <div className={`cam-score-chip ${scoreColor}`}>{score}</div>
-        )}
+        {score !== null
+          ? <div className={`cam-score-chip ${scoreColor}`}>{score}</div>
+          : <div style={{ width: 44 }} />
+        }
       </div>
 
-      {/* ── Loading overlay ── */}
+      {/* ── Loading ── */}
       {status === 'loading' && (
         <div className="cam-center-overlay">
           <div className="cam-spinner" />
@@ -492,7 +591,7 @@ export default function Camera() {
         </div>
       )}
 
-      {/* ── Error overlay ── */}
+      {/* ── Error ── */}
       {status === 'error' && (
         <div className="cam-center-overlay">
           <div className="cam-error-icon">⚠</div>
@@ -504,14 +603,12 @@ export default function Camera() {
         </div>
       )}
 
-      {/* ── No pose detected ── */}
+      {/* ── No pose hint ── */}
       {status === 'detecting' && noPose && (
-        <div className="cam-no-pose">
-          Step back so your full body is visible
-        </div>
+        <div className="cam-no-pose">Step back so your full body is visible</div>
       )}
 
-      {/* ── Corrections panel ── */}
+      {/* ── Corrections ── */}
       {status === 'detecting' && corrections.length > 0 && !noPose && (
         <div className="cam-corrections">
           {corrections.slice(0, 3).map((c, i) => (
@@ -525,9 +622,9 @@ export default function Camera() {
         </div>
       )}
 
-      {/* ── Bottom controls ── */}
+      {/* ── Footer controls ── */}
       <div className="cam-footer">
-        <button className="cam-icon-btn cam-flip-btn" onClick={flipCamera} aria-label="Flip camera">
+        <button className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
             <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
@@ -538,7 +635,27 @@ export default function Camera() {
           Finish &amp; See Results
         </button>
 
-        <div style={{ width: 44 }} />
+        <button
+          className={`cam-icon-btn cam-mute-btn${muted ? ' cam-muted' : ''}`}
+          onClick={toggleMute}
+          aria-label={muted ? 'Unmute voice' : 'Mute voice'}
+        >
+          {muted ? (
+            // Speaker with X
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <line x1="23" y1="9" x2="17" y2="15"/>
+              <line x1="17" y1="9" x2="23" y2="15"/>
+            </svg>
+          ) : (
+            // Speaker with waves
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+          )}
+        </button>
       </div>
     </div>
   )
