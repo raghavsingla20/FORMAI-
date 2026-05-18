@@ -1,0 +1,545 @@
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
+
+// MediaPipe landmark indices
+const L = {
+  NOSE: 0, L_EAR: 7, R_EAR: 8,
+  L_SHOULDER: 11, R_SHOULDER: 12,
+  L_ELBOW: 13, R_ELBOW: 14,
+  L_WRIST: 15, R_WRIST: 16,
+  L_HIP: 23, R_HIP: 24,
+  L_KNEE: 25, R_KNEE: 26,
+  L_ANKLE: 27, R_ANKLE: 28,
+  L_HEEL: 29, R_HEEL: 30,
+  L_FOOT: 31, R_FOOT: 32,
+}
+
+const CONNECTIONS = [
+  [L.L_EAR, L.L_SHOULDER], [L.R_EAR, L.R_SHOULDER],
+  [L.L_SHOULDER, L.R_SHOULDER],
+  [L.L_SHOULDER, L.L_ELBOW], [L.L_ELBOW, L.L_WRIST],
+  [L.R_SHOULDER, L.R_ELBOW], [L.R_ELBOW, L.R_WRIST],
+  [L.L_SHOULDER, L.L_HIP], [L.R_SHOULDER, L.R_HIP],
+  [L.L_HIP, L.R_HIP],
+  [L.L_HIP, L.L_KNEE], [L.L_KNEE, L.L_ANKLE],
+  [L.R_HIP, L.R_KNEE], [L.R_KNEE, L.R_ANKLE],
+  [L.L_ANKLE, L.L_HEEL], [L.L_HEEL, L.L_FOOT],
+  [L.R_ANKLE, L.R_HEEL], [L.R_HEEL, L.R_FOOT],
+]
+
+const JOINTS = [
+  L.L_SHOULDER, L.R_SHOULDER, L.L_ELBOW, L.R_ELBOW,
+  L.L_WRIST, L.R_WRIST, L.L_HIP, L.R_HIP,
+  L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE,
+]
+
+function angleDeg(a, b, c) {
+  const v1x = a.x - b.x, v1y = a.y - b.y
+  const v2x = c.x - b.x, v2y = c.y - b.y
+  const dot = v1x * v2x + v1y * v2y
+  const mag = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)
+  if (mag < 1e-6) return 0
+  return Math.acos(Math.min(1, Math.max(-1, dot / mag))) * (180 / Math.PI)
+}
+
+function mid(a, b) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+
+// ─── Exercise analysers ──────────────────────────────────────────────────────
+
+function analyzePlank(lm) {
+  const shoulder = mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER])
+  const hip      = mid(lm[L.L_HIP],      lm[L.R_HIP])
+  const ankle    = mid(lm[L.L_ANKLE],    lm[L.R_ANKLE])
+  const ear      = mid(lm[L.L_EAR],      lm[L.R_EAR])
+
+  const hipAngle  = angleDeg(shoulder, hip, ankle)
+  const deviation = Math.abs(180 - hipAngle)
+
+  const corrections = []
+  let score = 100
+
+  if (deviation > 25) {
+    const hipHigh = hip.y < (shoulder.y + ankle.y) / 2 - 0.03
+    corrections.push({ text: hipHigh ? 'Hips too high' : 'Hips too low', severity: 'high' })
+    score -= 30
+  } else if (deviation > 12) {
+    const hipHigh = hip.y < (shoulder.y + ankle.y) / 2 - 0.01
+    corrections.push({ text: hipHigh ? 'Lower your hips slightly' : 'Raise your hips slightly', severity: 'medium' })
+    score -= 12
+  }
+
+  const headDrop = ear.y - shoulder.y
+  if (headDrop > 0.06) {
+    corrections.push({ text: 'Head down — eyes to floor', severity: 'medium' })
+    score -= 10
+  } else if (headDrop < -0.06) {
+    corrections.push({ text: 'Neutral neck — don\'t crane up', severity: 'low' })
+    score -= 5
+  }
+
+  if (corrections.length === 0) {
+    corrections.push({ text: 'Core tight — great form!', severity: 'good' })
+    corrections.push({ text: 'Keep breathing steadily', severity: 'good' })
+  }
+
+  return { score: Math.max(0, Math.round(score)), corrections }
+}
+
+function analyzeSquat(lm) {
+  const lKneeAngle = angleDeg(lm[L.L_HIP], lm[L.L_KNEE], lm[L.L_ANKLE])
+  const rKneeAngle = angleDeg(lm[L.R_HIP], lm[L.R_KNEE], lm[L.R_ANKLE])
+  const avgKnee    = (lKneeAngle + rKneeAngle) / 2
+
+  const corrections = []
+  let score = 100
+
+  if (avgKnee > 160) {
+    corrections.push({ text: 'Squat deeper', severity: 'medium' })
+    score -= 15
+  } else if (avgKnee < 70) {
+    corrections.push({ text: 'Don\'t go past comfortable depth', severity: 'low' })
+    score -= 5
+  }
+
+  if (lm[L.L_KNEE].x > lm[L.L_ANKLE].x + 0.06)
+    { corrections.push({ text: 'Left knee caving in', severity: 'high' }); score -= 20 }
+  if (lm[L.R_KNEE].x < lm[L.R_ANKLE].x - 0.06)
+    { corrections.push({ text: 'Right knee caving in', severity: 'high' }); score -= 20 }
+
+  const backAngle = angleDeg(
+    mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER]),
+    mid(lm[L.L_HIP], lm[L.R_HIP]),
+    { x: mid(lm[L.L_HIP], lm[L.R_HIP]).x, y: mid(lm[L.L_HIP], lm[L.R_HIP]).y + 0.1 }
+  )
+  if (backAngle < 30) {
+    corrections.push({ text: 'Chest up — back too rounded', severity: 'high' })
+    score -= 20
+  }
+
+  if (corrections.length === 0)
+    corrections.push({ text: 'Solid squat!', severity: 'good' })
+
+  return { score: Math.max(0, Math.round(score)), corrections }
+}
+
+function analyzePushup(lm) {
+  const shoulder = mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER])
+  const hip      = mid(lm[L.L_HIP],      lm[L.R_HIP])
+  const ankle    = mid(lm[L.L_ANKLE],    lm[L.R_ANKLE])
+  const hipAngle = angleDeg(shoulder, hip, ankle)
+  const elbowAngle = (
+    angleDeg(lm[L.L_SHOULDER], lm[L.L_ELBOW], lm[L.L_WRIST]) +
+    angleDeg(lm[L.R_SHOULDER], lm[L.R_ELBOW], lm[L.R_WRIST])
+  ) / 2
+
+  const corrections = []
+  let score = 100
+
+  if (Math.abs(180 - hipAngle) > 20) {
+    corrections.push({ text: hip.y < (shoulder.y + ankle.y) / 2 ? 'Hips too high' : 'Hips sagging', severity: 'high' })
+    score -= 25
+  }
+  if (elbowAngle < 40) {
+    corrections.push({ text: 'Arms too far — slow the descent', severity: 'medium' })
+    score -= 10
+  }
+
+  if (corrections.length === 0)
+    corrections.push({ text: 'Great push-up form!', severity: 'good' })
+
+  return { score: Math.max(0, Math.round(score)), corrections }
+}
+
+function analyzeDeadlift(lm) {
+  const shoulder = mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER])
+  const hip      = mid(lm[L.L_HIP],      lm[L.R_HIP])
+  const knee     = mid(lm[L.L_KNEE],     lm[L.R_KNEE])
+  const hipAngle = angleDeg(shoulder, hip, knee)
+
+  const corrections = []
+  let score = 100
+
+  if (hipAngle < 100) {
+    corrections.push({ text: 'Back rounded — hinge at hips', severity: 'high' })
+    score -= 25
+  }
+  if (lm[L.L_WRIST].x > lm[L.L_SHOULDER].x + 0.15 || lm[L.R_WRIST].x < lm[L.R_SHOULDER].x - 0.15) {
+    corrections.push({ text: 'Keep bar close to body', severity: 'medium' })
+    score -= 15
+  }
+
+  if (corrections.length === 0)
+    corrections.push({ text: 'Strong pull!', severity: 'good' })
+
+  return { score: Math.max(0, Math.round(score)), corrections }
+}
+
+function analyzeShoulderPress(lm) {
+  const lPress = angleDeg(lm[L.L_ELBOW], lm[L.L_SHOULDER], lm[L.L_HIP])
+  const rPress = angleDeg(lm[L.R_ELBOW], lm[L.R_SHOULDER], lm[L.R_HIP])
+
+  const corrections = []
+  let score = 100
+
+  if (lm[L.L_WRIST].y > lm[L.L_SHOULDER].y && lm[L.R_WRIST].y > lm[L.R_SHOULDER].y) {
+    corrections.push({ text: 'Press the bar fully overhead', severity: 'medium' })
+    score -= 15
+  }
+
+  const ribFlare = angleDeg(
+    mid(lm[L.L_SHOULDER], lm[L.R_SHOULDER]),
+    mid(lm[L.L_HIP], lm[L.R_HIP]),
+    { x: mid(lm[L.L_HIP], lm[L.R_HIP]).x, y: mid(lm[L.L_HIP], lm[L.R_HIP]).y + 0.1 }
+  )
+  if (ribFlare < 25) {
+    corrections.push({ text: 'Tuck your ribs — avoid arching', severity: 'medium' })
+    score -= 10
+  }
+
+  if (corrections.length === 0)
+    corrections.push({ text: 'Strong press!', severity: 'good' })
+
+  return { score: Math.max(0, Math.round(score)), corrections }
+}
+
+function analyzeBench(lm) {
+  const lElbow = angleDeg(lm[L.L_SHOULDER], lm[L.L_ELBOW], lm[L.L_WRIST])
+  const rElbow = angleDeg(lm[L.R_SHOULDER], lm[L.R_ELBOW], lm[L.R_WRIST])
+
+  const corrections = []
+  let score = 100
+
+  if ((lElbow + rElbow) / 2 > 120) {
+    corrections.push({ text: 'Elbows flaring too wide', severity: 'high' })
+    score -= 20
+  }
+  if (corrections.length === 0)
+    corrections.push({ text: 'Solid bench press!', severity: 'good' })
+
+  return { score: Math.max(0, Math.round(score)), corrections }
+}
+
+function analyzeExercise(exercise, lm) {
+  try {
+    switch (exercise?.id) {
+      case 'plank':    return analyzePlank(lm)
+      case 'squat':    return analyzeSquat(lm)
+      case 'pushup':   return analyzePushup(lm)
+      case 'deadlift': return analyzeDeadlift(lm)
+      case 'shoulder': return analyzeShoulderPress(lm)
+      case 'bench':    return analyzeBench(lm)
+      default:         return { score: 80, corrections: [{ text: 'Hold your position', severity: 'good' }] }
+    }
+  } catch {
+    return { score: 80, corrections: [{ text: 'Detecting...', severity: 'good' }] }
+  }
+}
+
+// ─── Canvas drawing ──────────────────────────────────────────────────────────
+
+function drawSkeleton(ctx, lm, w, h, score) {
+  const accent = score >= 80 ? '#00ff87' : score >= 60 ? '#ffaa00' : '#ff5050'
+
+  ctx.save()
+
+  // Connections
+  ctx.lineWidth = 3
+  ctx.strokeStyle = accent
+  ctx.globalAlpha = 0.85
+  for (const [a, b] of CONNECTIONS) {
+    const pa = lm[a], pb = lm[b]
+    if (!pa || !pb || (pa.visibility ?? 1) < 0.3 || (pb.visibility ?? 1) < 0.3) continue
+    ctx.beginPath()
+    ctx.moveTo(pa.x * w, pa.y * h)
+    ctx.lineTo(pb.x * w, pb.y * h)
+    ctx.stroke()
+  }
+
+  // Joint dots
+  ctx.globalAlpha = 1
+  for (const idx of JOINTS) {
+    const p = lm[idx]
+    if (!p || (p.visibility ?? 1) < 0.3) continue
+    ctx.beginPath()
+    ctx.arc(p.x * w, p.y * h, 6, 0, Math.PI * 2)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.strokeStyle = accent
+    ctx.lineWidth = 2.5
+    ctx.stroke()
+  }
+
+  ctx.restore()
+}
+
+// ─── Script loader ───────────────────────────────────────────────────────────
+
+const MP_VERSION = '0.5.1675469404'
+const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/pose@${MP_VERSION}`
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) { resolve(); return }
+    const s = document.createElement('script')
+    s.src = src
+    s.crossOrigin = 'anonymous'
+    s.onload = resolve
+    s.onerror = () => reject(new Error(`Failed to load ${src}`))
+    document.head.appendChild(s)
+  })
+}
+
+// ─── Score smoother ──────────────────────────────────────────────────────────
+
+function smoothScore(prev, next) {
+  if (prev === null) return next
+  return Math.round(prev * 0.8 + next * 0.2)
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
+
+export default function Camera() {
+  const navigate   = useNavigate()
+  const location   = useLocation()
+  const exercise   = location.state?.exercise
+
+  const videoRef    = useRef(null)
+  const canvasRef   = useRef(null)
+  const poseRef     = useRef(null)
+  const streamRef   = useRef(null)
+  const rafRef      = useRef(null)
+  const mountedRef  = useRef(true)
+  const lastUiRef   = useRef(0)
+  const scoreRef    = useRef(null)
+
+  const [status,      setStatus]      = useState('loading')
+  const [facingMode,  setFacingMode]  = useState('environment')
+  const [score,       setScore]       = useState(null)
+  const [corrections, setCorrections] = useState([])
+  const [noPose,      setNoPose]      = useState(false)
+
+  const noPoseTimerRef = useRef(null)
+
+  // Redirect if no exercise selected
+  useEffect(() => {
+    if (!exercise) navigate('/select')
+  }, [])
+
+  const startStream = useCallback(async (mode) => {
+    if (streamRef.current)
+      streamRef.current.getTracks().forEach(t => t.stop())
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      if (!mountedRef.current) { stream.getTracks().forEach(t => t.stop()); return }
+      streamRef.current = stream
+      const vid = videoRef.current
+      if (vid) { vid.srcObject = stream; await vid.play().catch(() => {}) }
+    } catch {
+      if (mountedRef.current) setStatus('error')
+    }
+  }, [])
+
+  // Sync canvas size to video intrinsic size
+  function syncCanvas() {
+    const vid = videoRef.current
+    const cvs = canvasRef.current
+    if (!vid || !cvs) return
+    const w = vid.videoWidth  || vid.clientWidth
+    const h = vid.videoHeight || vid.clientHeight
+    if (w && h && (cvs.width !== w || cvs.height !== h)) {
+      cvs.width  = w
+      cvs.height = h
+    }
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    let localPose = null
+
+    async function init() {
+      try {
+        await loadScript(`${MP_CDN}/pose.js`)
+        if (!mountedRef.current || !window.Pose) throw new Error('Pose not available')
+
+        localPose = new window.Pose({
+          locateFile: f => `${MP_CDN}/${f}`,
+        })
+        localPose.setOptions({
+          modelComplexity:       1,
+          smoothLandmarks:       true,
+          enableSegmentation:    false,
+          smoothSegmentation:    false,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence:  0.5,
+        })
+
+        localPose.onResults(results => {
+          if (!mountedRef.current) return
+          syncCanvas()
+          const cvs = canvasRef.current
+          if (!cvs) return
+          const ctx = cvs.getContext('2d')
+          const w = cvs.width, h = cvs.height
+          ctx.clearRect(0, 0, w, h)
+
+          if (results.poseLandmarks?.length) {
+            clearTimeout(noPoseTimerRef.current)
+            setNoPose(false)
+
+            const lm       = results.poseLandmarks
+            const analysis = analyzeExercise(exercise, lm)
+            scoreRef.current = smoothScore(scoreRef.current, analysis.score)
+
+            drawSkeleton(ctx, lm, w, h, scoreRef.current)
+
+            const now = Date.now()
+            if (now - lastUiRef.current > 200) {
+              lastUiRef.current = now
+              setScore(scoreRef.current)
+              setCorrections(analysis.corrections)
+            }
+          } else {
+            noPoseTimerRef.current = setTimeout(() => {
+              if (mountedRef.current) setNoPose(true)
+            }, 1000)
+          }
+        })
+
+        poseRef.current = localPose
+        setStatus('detecting')
+        await startStream(facingMode)
+
+        async function loop() {
+          if (!mountedRef.current) return
+          const vid = videoRef.current
+          if (vid && vid.readyState >= 2 && poseRef.current) {
+            try { await poseRef.current.send({ image: vid }) } catch {}
+          }
+          rafRef.current = requestAnimationFrame(loop)
+        }
+        rafRef.current = requestAnimationFrame(loop)
+      } catch (e) {
+        console.error(e)
+        if (mountedRef.current) setStatus('error')
+      }
+    }
+
+    init()
+
+    return () => {
+      mountedRef.current = false
+      cancelAnimationFrame(rafRef.current)
+      clearTimeout(noPoseTimerRef.current)
+      streamRef.current?.getTracks().forEach(t => t.stop())
+      poseRef.current?.close?.()
+    }
+  }, [])
+
+  function flipCamera() {
+    const next = facingMode === 'environment' ? 'user' : 'environment'
+    setFacingMode(next)
+    startStream(next)
+  }
+
+  function finish() {
+    navigate('/results', { state: { exercise, score, corrections, live: true } })
+  }
+
+  if (!exercise) return null
+
+  const scoreColor = score === null ? '' : score >= 80 ? 'score-good' : score >= 60 ? 'score-ok' : 'score-bad'
+
+  return (
+    <div className="cam-root">
+      <video
+        ref={videoRef}
+        className="cam-video"
+        playsInline
+        muted
+        autoPlay
+        onLoadedMetadata={syncCanvas}
+      />
+      <canvas ref={canvasRef} className="cam-canvas" />
+
+      {/* ── Top header ── */}
+      <div className="cam-header">
+        <button className="cam-icon-btn" onClick={() => navigate('/select')} aria-label="Back">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <div className="cam-exercise-pill">
+          {exercise.emoji} {exercise.name}
+        </div>
+
+        {score !== null && (
+          <div className={`cam-score-chip ${scoreColor}`}>{score}</div>
+        )}
+      </div>
+
+      {/* ── Loading overlay ── */}
+      {status === 'loading' && (
+        <div className="cam-center-overlay">
+          <div className="cam-spinner" />
+          <p className="cam-overlay-text">Loading AI model…</p>
+          <p className="cam-overlay-sub">This takes a few seconds</p>
+        </div>
+      )}
+
+      {/* ── Error overlay ── */}
+      {status === 'error' && (
+        <div className="cam-center-overlay">
+          <div className="cam-error-icon">⚠</div>
+          <p className="cam-overlay-text">Camera access needed</p>
+          <p className="cam-overlay-sub">Allow camera permission and try again</p>
+          <button className="btn-primary cam-retry-btn" onClick={() => { setStatus('detecting'); startStream(facingMode) }}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* ── No pose detected ── */}
+      {status === 'detecting' && noPose && (
+        <div className="cam-no-pose">
+          Step back so your full body is visible
+        </div>
+      )}
+
+      {/* ── Corrections panel ── */}
+      {status === 'detecting' && corrections.length > 0 && !noPose && (
+        <div className="cam-corrections">
+          {corrections.slice(0, 3).map((c, i) => (
+            <div key={i} className={`cam-correction cam-correction-${c.severity}`}>
+              <span className="cam-correction-icon" aria-hidden="true">
+                {c.severity === 'good' ? '✓' : c.severity === 'high' ? '▲' : '→'}
+              </span>
+              {c.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Bottom controls ── */}
+      <div className="cam-footer">
+        <button className="cam-icon-btn cam-flip-btn" onClick={flipCamera} aria-label="Flip camera">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
+            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+          </svg>
+        </button>
+
+        <button className="cam-finish-btn btn-primary" onClick={finish}>
+          Finish &amp; See Results
+        </button>
+
+        <div style={{ width: 44 }} />
+      </div>
+    </div>
+  )
+}
