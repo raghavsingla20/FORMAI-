@@ -644,10 +644,10 @@ export default function Camera() {
         ],
       }],
     }
-    console.log('[FormAI] Gemini request — model: gemini-pro-vision, image bytes:', base64.length)
+    console.log('[FormAI] Gemini request — model: gemini-2.5-flash-lite, image bytes:', base64.length)
     try {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-vision:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
