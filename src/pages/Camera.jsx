@@ -614,26 +614,10 @@ export default function Camera() {
     return tmp.toDataURL('image/jpeg', 0.85).replace(/^data:image\/jpeg;base64,/, '')
   }
 
-  function buildPrompt(ex, name) {
-    const nameRef = name ? `${name}'s` : "the athlete's"
-    return `You are an expert personal trainer. Analyze ${nameRef} ${ex.name} form from this image.
-
-Provide your feedback in this format:
-
-**Form Score: [X]/100**
-
-**Strengths:**
-- [what they're doing well]
-
-**Top Corrections:**
-1. [Most critical issue] — [specific fix and why it matters]
-2. [Second issue if present] — [specific fix]
-3. [Third issue if present] — [specific fix]
-
-**Coach's Tip:**
-[One actionable sentence to immediately improve their form]
-
-Be specific, encouraging, and focus only on what's visible in the image.`
+  function buildUserText(ex, name) {
+    return name
+      ? `My name is ${name}. I'm doing ${ex.name}.`
+      : `I'm doing ${ex.name}.`
   }
 
   async function getFullAnalysis() {
@@ -641,39 +625,39 @@ Be specific, encouraging, and focus only on what's visible in the image.`
     if (!base64) return
     setAnalysisState('loading')
     setAnalysisText('')
-    const apiKey = import.meta.env.VITE_ANTHROPIC_API_KEY
+    const apiKey = import.meta.env.VITE_GEMINI_API_KEY
     if (!apiKey) {
       setAnalysisState('error')
-      setAnalysisText('API key not configured. Add VITE_ANTHROPIC_API_KEY to your .env file.')
+      setAnalysisText('API key not configured. Add VITE_GEMINI_API_KEY to your .env file.')
       return
     }
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-5',
-          max_tokens: 1024,
-          messages: [{
-            role: 'user',
-            content: [
-              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
-              { type: 'text', text: buildPrompt(exercise, userName) },
-            ],
-          }],
-        }),
-      })
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: {
+              parts: [{
+                text: "You are an expert personal trainer. Analyze the user's workout form in this photo and give specific, actionable corrections in 3-4 sentences. Use the user's name if provided. Be direct and encouraging.",
+              }],
+            },
+            contents: [{
+              parts: [
+                { inline_data: { mime_type: 'image/jpeg', data: base64 } },
+                { text: buildUserText(exercise, userName) },
+              ],
+            }],
+          }),
+        }
+      )
       if (!res.ok) {
         const errText = await res.text()
         throw new Error(errText)
       }
       const data = await res.json()
-      setAnalysisText(data.content[0].text)
+      setAnalysisText(data.candidates[0].content.parts[0].text)
       setAnalysisState('done')
     } catch (err) {
       console.error('Analysis error:', err)
