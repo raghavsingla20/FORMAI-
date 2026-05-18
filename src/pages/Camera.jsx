@@ -34,7 +34,7 @@ const JOINTS = [
   L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE,
 ]
 
-// The 8 landmarks that must all exceed visibility 0.7 for confident pose detection
+// The 8 key landmarks used for confidence scoring (shoulders, hips, knees, ankles)
 const CONFIDENCE_LANDMARKS = [
   L.L_SHOULDER, L.R_SHOULDER,
   L.L_HIP,      L.R_HIP,
@@ -45,9 +45,9 @@ const CONFIDENCE_LANDMARKS = [
 function hasGoodPoseConfidence(lm) {
   let visible = 0
   for (const idx of CONFIDENCE_LANDMARKS) {
-    if (lm[idx] && (lm[idx].visibility ?? 0) >= 0.7) visible++
+    if (lm[idx] && (lm[idx].visibility ?? 0) >= 0.2) visible++
   }
-  return visible >= 8
+  return visible >= 3
 }
 
 // ─── Voice coaching ──────────────────────────────────────────────────────────
@@ -412,8 +412,9 @@ export default function Camera() {
   const [corrections, setCorrections] = useState([])
   const [noPose,      setNoPose]      = useState(false)
   const [muted,       setMuted]       = useState(false)
-  const [started, setStarted] = useState(false)
-  const [ending,  setEnding]  = useState(false)
+  const [started,     setStarted]    = useState(false)
+  const [ending,      setEnding]     = useState(false)
+  const [debugPose,   setDebugPose]  = useState('')
 
   useEffect(() => { if (!exercise) navigate('/select') }, [])
 
@@ -564,8 +565,22 @@ export default function Camera() {
           if (results.poseLandmarks?.length) {
             const lm = results.poseLandmarks
 
+            // Compute confidence metrics for debug display
+            const visibleCount = CONFIDENCE_LANDMARKS.filter(
+              idx => lm[idx] && (lm[idx].visibility ?? 0) >= 0.2
+            ).length
+            const avgVis = (
+              CONFIDENCE_LANDMARKS.reduce((sum, idx) => sum + (lm[idx]?.visibility ?? 0), 0)
+              / CONFIDENCE_LANDMARKS.length
+            ).toFixed(2)
+
             if (!hasGoodPoseConfidence(lm)) {
               // Landmarks present but below confidence threshold — silence and warn
+              const now = Date.now()
+              if (now - lastUiRef.current > 200) {
+                lastUiRef.current = now
+                setDebugPose(`${visibleCount}/8 vis≥0.2  avg=${avgVis}  ⚠ low`)
+              }
               noPoseTimerRef.current = setTimeout(() => {
                 if (mountedRef.current) setNoPose(true)
               }, 500)
@@ -586,11 +601,13 @@ export default function Camera() {
               setScore(scoreRef.current)
               setCorrections(analysis.corrections)
               maybeSpeak(analysis.corrections)
+              setDebugPose(`${visibleCount}/8 vis≥0.2  avg=${avgVis}  ✓`)
             }
           } else {
             noPoseTimerRef.current = setTimeout(() => {
               if (mountedRef.current) setNoPose(true)
             }, 1000)
+            setDebugPose('0/8  no landmarks')
           }
         })
 
@@ -708,6 +725,11 @@ export default function Camera() {
           : <div style={{ width: 44 }} />
         }
       </div>
+
+      {/* ── Debug: pose confidence ── */}
+      {debugPose !== '' && (
+        <div className="cam-debug-badge">{debugPose}</div>
+      )}
 
       {/* ── Loading ── */}
       {status === 'loading' && (
