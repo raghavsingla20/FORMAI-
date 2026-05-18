@@ -261,6 +261,53 @@
   font-size: 15px;
 }
 
+/* Start Session overlay */
+.cam-start-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 48px;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.4)  55%,
+    transparent         100%
+  );
+}
+
+.cam-start-card {
+  width: 100%;
+  max-width: var(--max-w);
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cam-start-exercise {
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.4px;
+  text-align: center;
+}
+
+.cam-start-hint {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.65);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.cam-start-btn {
+  font-size: 17px;
+  padding: 17px;
+  box-shadow: 0 0 32px rgba(0, 255, 135, 0.3);
+}
+
 .cam-mute-btn.cam-muted {
   background: rgba(255, 80, 80, 0.15);
   border-color: rgba(255, 80, 80, 0.4);

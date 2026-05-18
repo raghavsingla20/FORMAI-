@@ -376,6 +376,11 @@ export default function Camera() {
   const scoreRef       = useRef(null)
   const noPoseTimerRef = useRef(null)
 
+  // Gate: loop only runs after BOTH pose is ready AND user has tapped
+  const gestureRef     = useRef(false)  // user tapped Start Session
+  const poseReadyRef   = useRef(false)  // MediaPipe initialised
+  const loopRunningRef = useRef(false)  // RAF loop already started
+
   // Voice state kept as refs so the onResults closure always reads current values
   const mutedRef        = useRef(false)
   const lastSpokenRef   = useRef({ text: '', time: 0 })
@@ -389,8 +394,48 @@ export default function Camera() {
   const [corrections, setCorrections] = useState([])
   const [noPose,      setNoPose]      = useState(false)
   const [muted,       setMuted]       = useState(false)
+  const [started,     setStarted]     = useState(false)
 
   useEffect(() => { if (!exercise) navigate('/select') }, [])
+
+  // ── Session start gate ──────────────────────────────────────────────────────
+
+  // Starts the RAF detection loop only when both conditions are true.
+  // Called from both the gesture handler and the pose-ready path so whichever
+  // arrives second is the one that actually kicks off the loop.
+  function tryStartLoop() {
+    if (!gestureRef.current || !poseReadyRef.current || loopRunningRef.current) return
+    if (!mountedRef.current) return
+    loopRunningRef.current = true
+    ;(async function loop() {
+      if (!mountedRef.current) return
+      const vid = videoRef.current
+      if (vid && vid.readyState >= 2 && poseRef.current) {
+        try { await poseRef.current.send({ image: vid }) } catch {}
+      }
+      rafRef.current = requestAnimationFrame(loop)
+    })()
+  }
+
+  // Called synchronously from the "Start Session" tap — the only place we touch
+  // speechSynthesis inside a user gesture, which is what iOS Safari requires.
+  function handleStart() {
+    // ── iOS speechSynthesis unlock ──
+    // speak() called here, directly in the event handler (synchronous stack),
+    // creates an audio session tied to this gesture. All subsequent speak()
+    // calls in this page load will work without another gesture.
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel()
+      const primer = new SpeechSynthesisUtterance('​') // zero-width space
+      primer.volume = 0
+      primer.rate   = 10
+      window.speechSynthesis.speak(primer)
+    }
+
+    gestureRef.current = true
+    setStarted(true)
+    tryStartLoop()  // starts immediately if pose is already ready
+  }
 
   // ── Voice coaching ──────────────────────────────────────────────────────────
 
@@ -515,19 +560,11 @@ export default function Camera() {
           }
         })
 
-        poseRef.current = localPose
+        poseRef.current  = localPose
+        poseReadyRef.current = true
         setStatus('detecting')
         await startStream(facingMode)
-
-        async function loop() {
-          if (!mountedRef.current) return
-          const vid = videoRef.current
-          if (vid && vid.readyState >= 2 && poseRef.current) {
-            try { await poseRef.current.send({ image: vid }) } catch {}
-          }
-          rafRef.current = requestAnimationFrame(loop)
-        }
-        rafRef.current = requestAnimationFrame(loop)
+        tryStartLoop()  // starts loop if user already tapped; otherwise waits
       } catch (e) {
         console.error(e)
         if (mountedRef.current) setStatus('error')
@@ -603,13 +640,31 @@ export default function Camera() {
         </div>
       )}
 
+      {/* ── Start Session overlay ── */}
+      {status === 'detecting' && !started && (
+        <div className="cam-start-overlay">
+          <div className="cam-start-card">
+            <div className="cam-start-exercise">{exercise.emoji} {exercise.name}</div>
+            <p className="cam-start-hint">
+              Position your full body in frame, then tap to begin
+            </p>
+            <button className="btn-primary cam-start-btn" onClick={handleStart}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="5 3 19 12 5 21 5 3"/>
+              </svg>
+              Start Session
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ── No pose hint ── */}
-      {status === 'detecting' && noPose && (
+      {status === 'detecting' && started && noPose && (
         <div className="cam-no-pose">Step back so your full body is visible</div>
       )}
 
       {/* ── Corrections ── */}
-      {status === 'detecting' && corrections.length > 0 && !noPose && (
+      {status === 'detecting' && started && corrections.length > 0 && !noPose && (
         <div className="cam-corrections">
           {corrections.slice(0, 3).map((c, i) => (
             <div key={i} className={`cam-correction cam-correction-${c.severity}`}>
