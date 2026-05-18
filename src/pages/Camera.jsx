@@ -631,36 +631,37 @@ export default function Camera() {
       setAnalysisText('API key not configured. Add VITE_GEMINI_API_KEY to your .env file.')
       return
     }
+    const requestBody = {
+      system_instruction: {
+        parts: [{
+          text: "You are an expert personal trainer. Analyze the user's workout form in this photo and give specific, actionable corrections in 3-4 sentences. Use the user's name if provided. Be direct and encouraging.",
+        }],
+      },
+      contents: [{
+        parts: [
+          { inline_data: { mimeType: 'image/jpeg', data: base64 } },
+          { text: buildUserText(exercise, userName) },
+        ],
+      }],
+    }
+    console.log('[FormAI] Gemini request — model: gemini-1.5-flash, image bytes:', base64.length)
     try {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: {
-              parts: [{
-                text: "You are an expert personal trainer. Analyze the user's workout form in this photo and give specific, actionable corrections in 3-4 sentences. Use the user's name if provided. Be direct and encouraging.",
-              }],
-            },
-            contents: [{
-              parts: [
-                { inline_data: { mime_type: 'image/jpeg', data: base64 } },
-                { text: buildUserText(exercise, userName) },
-              ],
-            }],
-          }),
+          body: JSON.stringify(requestBody),
         }
       )
-      if (!res.ok) {
-        const errText = await res.text()
-        throw new Error(errText)
-      }
-      const data = await res.json()
+      const responseText = await res.text()
+      console.log('[FormAI] Gemini response status:', res.status, responseText)
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${responseText}`)
+      const data = JSON.parse(responseText)
       setAnalysisText(data.candidates[0].content.parts[0].text)
       setAnalysisState('done')
     } catch (err) {
-      console.error('Analysis error:', err)
+      console.error('[FormAI] Analysis error:', err)
       setAnalysisState('error')
       setAnalysisText('Analysis failed. Please check your API key and try again.')
     }
