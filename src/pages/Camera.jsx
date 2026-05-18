@@ -381,7 +381,6 @@ export default function Camera() {
   const gestureRef     = useRef(false)  // user tapped Start Session
   const poseReadyRef   = useRef(false)  // MediaPipe initialised
   const loopRunningRef = useRef(false)  // RAF loop already started
-  const startedAtRef   = useRef(0)      // timestamp of Start Session tap (ghost-click guard)
 
   // Voice state kept as refs so the onResults closure always reads current values
   const mutedRef        = useRef(false)
@@ -397,9 +396,8 @@ export default function Camera() {
   const [corrections, setCorrections] = useState([])
   const [noPose,      setNoPose]      = useState(false)
   const [muted,       setMuted]       = useState(false)
-  const [started,     setStarted]     = useState(false)
-  const [analysisState, setAnalysisState] = useState('idle') // 'idle'|'loading'|'done'|'error'
-  const [analysisText,  setAnalysisText]  = useState('')
+  const [started, setStarted] = useState(false)
+  const [ending,  setEnding]  = useState(false)
 
   useEffect(() => { if (!exercise) navigate('/select') }, [])
 
@@ -437,8 +435,7 @@ export default function Camera() {
       window.speechSynthesis.speak(primer)
     }
 
-    gestureRef.current  = true
-    startedAtRef.current = Date.now()
+    gestureRef.current = true
     setStarted(true)
     tryStartLoop()  // starts immediately if pose is already ready
   }
@@ -601,11 +598,6 @@ export default function Camera() {
     startStream(next)
   }
 
-  function finish() {
-    window.speechSynthesis?.cancel()
-    navigate('/results', { state: { exercise, score, corrections, live: true } })
-  }
-
   function captureSnapshot() {
     const vid = videoRef.current
     if (!vid || vid.readyState < 2) return null
@@ -616,59 +608,57 @@ export default function Camera() {
     return tmp.toDataURL('image/jpeg', 0.85).replace(/^data:image\/jpeg;base64,/, '')
   }
 
-  function buildUserText(ex, name) {
-    return name
-      ? `My name is ${name}. I'm doing ${ex.name}.`
-      : `I'm doing ${ex.name}.`
-  }
-
-  async function getFullAnalysis() {
-    // Ghost-click guard: the Start Session tap can produce a synthetic click
-    // on whatever element appears at the same position ~300ms later.
-    if (Date.now() - startedAtRef.current < 600) return
+  async function endSession() {
     const base64 = captureSnapshot()
-    if (!base64) return
-    setAnalysisState('loading')
-    setAnalysisText('')
+
+    window.speechSynthesis?.cancel()
+    cancelAnimationFrame(rafRef.current)
+    mountedRef.current = false
+    clearTimeout(noPoseTimerRef.current)
+    streamRef.current?.getTracks().forEach(t => t.stop())
+
+    setEnding(true)
+
     const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-    if (!apiKey) {
-      setAnalysisState('error')
-      setAnalysisText('API key not configured. Add VITE_GEMINI_API_KEY to your .env file.')
+    if (!apiKey || !base64) {
+      navigate('/results', { state: { exercise, score, corrections, live: true } })
       return
     }
-    const requestBody = {
-      system_instruction: {
-        parts: [{
-          text: "You are an expert personal trainer. Analyze the user's workout form in this photo and give specific, actionable corrections in 3-4 sentences. Use the user's name if provided. Be direct and encouraging.",
-        }],
-      },
-      contents: [{
-        parts: [
-          { inline_data: { mimeType: 'image/jpeg', data: base64 } },
-          { text: buildUserText(exercise, userName) },
-        ],
-      }],
-    }
-    console.log('[FormAI] Gemini request — model: gemini-2.5-flash-lite, image bytes:', base64.length)
+
+    const userText = userName
+      ? `My name is ${userName}. I'm doing ${exercise.name}.`
+      : `I'm doing ${exercise.name}.`
+
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(requestBody),
+          body: JSON.stringify({
+            system_instruction: {
+              parts: [{
+                text: "You are an expert personal trainer. Analyze the user's workout form in this photo and give specific, actionable corrections in 3-4 sentences. Use the user's name if provided. Be direct and encouraging.",
+              }],
+            },
+            contents: [{
+              parts: [
+                { inline_data: { mimeType: 'image/jpeg', data: base64 } },
+                { text: userText },
+              ],
+            }],
+          }),
         }
       )
       const responseText = await res.text()
       console.log('[FormAI] Gemini response status:', res.status, responseText)
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${responseText}`)
       const data = JSON.parse(responseText)
-      setAnalysisText(data.candidates[0].content.parts[0].text)
-      setAnalysisState('done')
+      const geminiAnalysis = data.candidates[0].content.parts[0].text
+      navigate('/results', { state: { exercise, score, corrections, live: true, geminiAnalysis } })
     } catch (err) {
-      console.error('[FormAI] Analysis error:', err)
-      setAnalysisState('error')
-      setAnalysisText('Analysis failed. Please check your API key and try again.')
+      console.error('[FormAI] End session error:', err)
+      navigate('/results', { state: { exercise, score, corrections, live: true } })
     }
   }
 
@@ -741,108 +731,49 @@ export default function Camera() {
         <div className="cam-no-pose">Step back so your full body is visible</div>
       )}
 
-      {/* ── Corrections ── */}
-      {status === 'detecting' && started && corrections.length > 0 && !noPose && (
-        <div className="cam-corrections">
-          {corrections.slice(0, 3).map((c, i) => (
-            <div key={i} className={`cam-correction cam-correction-${c.severity}`}>
-              <span className="cam-correction-icon" aria-hidden="true">
-                {c.severity === 'good' ? '✓' : c.severity === 'high' ? '▲' : '→'}
-              </span>
-              {c.text}
-            </div>
-          ))}
+      {/* ── Ending: Gemini loading overlay ── */}
+      {ending && (
+        <div className="cam-center-overlay">
+          <div className="cam-spinner" />
+          <p className="cam-overlay-text">Analyzing your form…</p>
+          <p className="cam-overlay-sub">Getting your AI feedback</p>
         </div>
       )}
 
       {/* ── Footer controls ── */}
       <div className="cam-footer">
-        {started && (
-          <button
-            type="button"
-            className="cam-analysis-btn"
-            onClick={getFullAnalysis}
-            disabled={analysisState === 'loading'}
-          >
-            {analysisState === 'loading' ? (
-              <>
-                <div className="cam-btn-spinner" />
-                Analyzing…
-              </>
-            ) : (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                </svg>
-                Get Full Analysis
-              </>
-            )}
-          </button>
-        )}
+        <button type="button" className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
+            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+          </svg>
+        </button>
 
-        <div className="cam-footer-controls">
-          <button type="button" className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
+        <button type="button" className="cam-finish-btn btn-primary" onClick={endSession}>
+          End Session
+        </button>
+
+        <button
+          type="button"
+          className={`cam-icon-btn cam-mute-btn${muted ? ' cam-muted' : ''}`}
+          onClick={toggleMute}
+          aria-label={muted ? 'Unmute voice' : 'Mute voice'}
+        >
+          {muted ? (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
-              <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <line x1="23" y1="9" x2="17" y2="15"/>
+              <line x1="17" y1="9" x2="23" y2="15"/>
             </svg>
-          </button>
-
-          <button type="button" className="cam-finish-btn btn-primary" onClick={finish}>
-            Finish &amp; See Results
-          </button>
-
-          <button
-            type="button"
-            className={`cam-icon-btn cam-mute-btn${muted ? ' cam-muted' : ''}`}
-            onClick={toggleMute}
-            aria-label={muted ? 'Unmute voice' : 'Mute voice'}
-          >
-            {muted ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                <line x1="23" y1="9" x2="17" y2="15"/>
-                <line x1="17" y1="9" x2="23" y2="15"/>
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-              </svg>
-            )}
-          </button>
-        </div>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+          )}
+        </button>
       </div>
-
-      {/* ── Analysis overlay ── */}
-      {analysisState !== 'idle' && (
-        <div className="cam-analysis-overlay" onClick={e => { if (e.target === e.currentTarget) setAnalysisState('idle') }}>
-          <div className="cam-analysis-sheet">
-            <div className="cam-analysis-header">
-              <h3 className="cam-analysis-title">AI Form Analysis</h3>
-              <button className="cam-analysis-close" onClick={() => setAnalysisState('idle')} aria-label="Close">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
-              </button>
-            </div>
-
-            {analysisState === 'loading' && (
-              <div className="cam-analysis-loading">
-                <div className="cam-spinner" />
-                <p>Analyzing your {exercise.name} form…</p>
-              </div>
-            )}
-
-            {(analysisState === 'done' || analysisState === 'error') && (
-              <div className="cam-analysis-body">
-                <p className="cam-analysis-text">{analysisText}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

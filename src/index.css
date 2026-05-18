@@ -249,17 +249,10 @@
   right: 0;
   z-index: 10;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 16px 40px;
-  background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 100%);
-}
-
-.cam-footer-controls {
-  display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
+  padding: 16px 16px 40px;
+  background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 100%);
 }
 
 .cam-finish-btn {
@@ -1217,6 +1210,23 @@ html, body {
 @keyframes live-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
+}
+
+/* Gemini AI feedback card on results page */
+.gemini-card {
+  background: var(--bg-card);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 32px;
+}
+
+.gemini-text {
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .btn-secondary {

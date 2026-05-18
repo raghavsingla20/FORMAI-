@@ -44,10 +44,11 @@ function normalizeCorrections(raw) {
 export default function Results() {
   const navigate  = useNavigate()
   const location  = useLocation()
-  const exercise  = location.state?.exercise
-  const liveScore = location.state?.score
-  const liveCorrRaw = location.state?.corrections
-  const isLive    = location.state?.live === true
+  const exercise       = location.state?.exercise
+  const liveScore      = location.state?.score
+  const liveCorrRaw    = location.state?.corrections
+  const isLive         = location.state?.live === true
+  const geminiAnalysis = location.state?.geminiAnalysis ?? null
 
   const score       = liveScore ?? 73
   const corrections = isLive ? normalizeCorrections(liveCorrRaw) : PLACEHOLDER_CORRECTIONS
@@ -110,22 +111,32 @@ export default function Results() {
         <p className="score-exercise">{isLive ? 'Based on live camera analysis' : 'Based on your uploaded photo'}</p>
       </div>
 
-      <p className="corrections-label">{corrections.length} Correction{corrections.length !== 1 ? 's' : ''} Found</p>
-
-      <div className="corrections-list">
-        {corrections.map((c, i) => (
-          <div key={i} className="correction-card">
-            <div className="correction-number">{i + 1}</div>
-            <div className="correction-body">
-              <span className={`correction-badge badge-${c.severity}`}>
-                {c.severity === 'good' ? 'looking good' : `${c.severity} priority`}
-              </span>
-              <div className="correction-title">{c.title}</div>
-              <div className="correction-desc">{c.desc}</div>
-            </div>
+      {geminiAnalysis ? (
+        <>
+          <p className="corrections-label">AI Coach Feedback</p>
+          <div className="gemini-card">
+            <p className="gemini-text">{geminiAnalysis}</p>
           </div>
-        ))}
-      </div>
+        </>
+      ) : (
+        <>
+          <p className="corrections-label">{corrections.length} Correction{corrections.length !== 1 ? 's' : ''} Found</p>
+          <div className="corrections-list">
+            {corrections.map((c, i) => (
+              <div key={i} className="correction-card">
+                <div className="correction-number">{i + 1}</div>
+                <div className="correction-body">
+                  <span className={`correction-badge badge-${c.severity}`}>
+                    {c.severity === 'good' ? 'looking good' : `${c.severity} priority`}
+                  </span>
+                  <div className="correction-title">{c.title}</div>
+                  <div className="correction-desc">{c.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="results-actions">
         <button className="btn-primary" onClick={() => navigate('/upload', { state: { exercise } })}>
