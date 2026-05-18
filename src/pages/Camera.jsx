@@ -67,7 +67,8 @@ const VOICE_SCRIPT = {
 }
 
 const GOOD_FORM_INTERVAL = 10_000  // ms between "good form" announcements
-const REPEAT_SUPPRESSION = 5_000   // ms before repeating the same correction
+const REPEAT_SUPPRESSION = 8_000   // ms before repeating the same correction
+const GLOBAL_COOLDOWN    = 3_000   // ms minimum gap between ANY two utterances
 
 function buildPhrases(name) {
   const n = name ? `${name}, ` : ''
@@ -385,6 +386,7 @@ export default function Camera() {
   const mutedRef        = useRef(false)
   const lastSpokenRef   = useRef({ text: '', time: 0 })
   const lastGoodFormRef = useRef(0)
+  const lastAnyRef      = useRef(0)  // global cooldown across all utterances
   const userName        = localStorage.getItem('formai_name') || ''
   const phrases         = buildPhrases(userName)
 
@@ -443,11 +445,16 @@ export default function Camera() {
     if (mutedRef.current || !window.speechSynthesis) return
 
     const now = Date.now()
+
+    // Global cooldown: enforce a minimum gap between any two utterances
+    if (now - lastAnyRef.current < GLOBAL_COOLDOWN) return
+
     const allGood = detectedCorrections.every(c => c.severity === 'good')
 
     if (allGood) {
       if (now - lastGoodFormRef.current >= GOOD_FORM_INTERVAL) {
         lastGoodFormRef.current = now
+        lastAnyRef.current      = now
         lastSpokenRef.current   = { text: phrases.goodForm, time: now }
         speakPhrase(phrases.goodForm)
       }
@@ -464,13 +471,14 @@ export default function Camera() {
     const basePhrase = VOICE_SCRIPT[priority.text]
     if (!basePhrase) return  // visual-only cue
 
-    // Prepend name for a coach-like feel: "Yash, hips too high..."
     const spokenPhrase = phrases.prefix + basePhrase
 
+    // Per-phrase cooldown: same correction needs 8 s before repeating
     const { text: lastText, time: lastTime } = lastSpokenRef.current
     if (spokenPhrase === lastText && now - lastTime < REPEAT_SUPPRESSION) return
 
     lastSpokenRef.current = { text: spokenPhrase, time: now }
+    lastAnyRef.current    = now
     speakPhrase(spokenPhrase)
   }
 
