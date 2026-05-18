@@ -381,6 +381,7 @@ export default function Camera() {
   const gestureRef     = useRef(false)  // user tapped Start Session
   const poseReadyRef   = useRef(false)  // MediaPipe initialised
   const loopRunningRef = useRef(false)  // RAF loop already started
+  const startedAtRef   = useRef(0)      // timestamp of Start Session tap (ghost-click guard)
 
   // Voice state kept as refs so the onResults closure always reads current values
   const mutedRef        = useRef(false)
@@ -436,7 +437,8 @@ export default function Camera() {
       window.speechSynthesis.speak(primer)
     }
 
-    gestureRef.current = true
+    gestureRef.current  = true
+    startedAtRef.current = Date.now()
     setStarted(true)
     tryStartLoop()  // starts immediately if pose is already ready
   }
@@ -621,6 +623,9 @@ export default function Camera() {
   }
 
   async function getFullAnalysis() {
+    // Ghost-click guard: the Start Session tap can produce a synthetic click
+    // on whatever element appears at the same position ~300ms later.
+    if (Date.now() - startedAtRef.current < 600) return
     const base64 = captureSnapshot()
     if (!base64) return
     setAnalysisState('loading')
@@ -754,6 +759,7 @@ export default function Camera() {
       <div className="cam-footer">
         {started && (
           <button
+            type="button"
             className="cam-analysis-btn"
             onClick={getFullAnalysis}
             disabled={analysisState === 'loading'}
@@ -775,18 +781,19 @@ export default function Camera() {
         )}
 
         <div className="cam-footer-controls">
-          <button className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
+          <button type="button" className="cam-icon-btn" onClick={flipCamera} aria-label="Flip camera">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M1 4v6h6"/><path d="M23 20v-6h-6"/>
               <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>
             </svg>
           </button>
 
-          <button className="cam-finish-btn btn-primary" onClick={finish}>
+          <button type="button" className="cam-finish-btn btn-primary" onClick={finish}>
             Finish &amp; See Results
           </button>
 
           <button
+            type="button"
             className={`cam-icon-btn cam-mute-btn${muted ? ' cam-muted' : ''}`}
             onClick={toggleMute}
             aria-label={muted ? 'Unmute voice' : 'Mute voice'}
