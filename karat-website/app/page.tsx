@@ -1,740 +1,1371 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from "react";
 
-const GOLD = '#D4AF37'
-const CREAM = '#FAF7F0'
+const styles = `
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gold: #C9A84C;
+    --gold-light: #E8C97A;
+    --gold-dark: #8B6914;
+    --gold-pale: #F5E6C0;
+    --cream: #FAF7F0;
+    --cream-dark: #F0EAD6;
+    --ink: #1A1209;
+    --ink-mid: #3D2E0F;
+    --ink-light: #6B5A3A;
+    --ink-faint: #9C8A6A;
+    --white: #FFFFFF;
+    --whatsapp: #25D366;
+    --serif: 'Cormorant Garamond', Georgia, serif;
+    --sans: 'DM Sans', system-ui, sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--cream);
+    color: var(--ink);
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(201,168,76,0.12) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* NAV */
+  .nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    padding: 20px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: all 0.4s ease;
+  }
+  .nav.scrolled {
+    background: rgba(250, 247, 240, 0.95);
+    backdrop-filter: blur(12px);
+    padding: 14px 40px;
+    box-shadow: 0 1px 0 rgba(201,168,76,0.2);
+  }
+  .nav-logo {
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--gold-dark);
+    letter-spacing: 0.05em;
+    text-decoration: none;
+  }
+  .nav-links {
+    display: flex;
+    gap: 36px;
+    list-style: none;
+  }
+  .nav-links a {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-light);
+    text-decoration: none;
+    letter-spacing: 0.02em;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--gold-dark); }
+  .nav-cta {
+    background: var(--gold);
+    color: var(--ink);
+    padding: 10px 24px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    letter-spacing: 0.02em;
+    transition: all 0.2s;
+    border: none;
+    cursor: pointer;
+  }
+  .nav-cta:hover {
+    background: var(--gold-dark);
+    color: var(--white);
+    transform: translateY(-1px);
+  }
+  .nav-mobile-btn {
+    display: none;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--ink);
+    font-size: 24px;
+  }
+
+  /* HERO */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 120px 40px 80px;
+    position: relative;
+    z-index: 1;
+  }
+  .hero-inner { max-width: 900px; }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(201,168,76,0.12);
+    border: 1px solid rgba(201,168,76,0.3);
+    border-radius: 100px;
+    padding: 6px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gold-dark);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 32px;
+    animation: fadeUp 0.8s ease both;
+  }
+  .hero-badge-dot {
+    width: 6px; height: 6px;
+    background: var(--gold);
+    border-radius: 50%;
+    animation: pulse 2s ease infinite;
+  }
+  .hero-h1 {
+    font-family: var(--serif);
+    font-size: clamp(52px, 8vw, 96px);
+    font-weight: 600;
+    line-height: 1.0;
+    color: var(--ink);
+    margin-bottom: 8px;
+    animation: fadeUp 0.8s ease 0.1s both;
+  }
+  .hero-h1 em { font-style: italic; color: var(--gold); }
+  .hero-tagline {
+    font-family: var(--serif);
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 400;
+    font-style: italic;
+    color: var(--gold-dark);
+    margin-bottom: 32px;
+    line-height: 1.2;
+    animation: fadeUp 0.8s ease 0.2s both;
+  }
+  .hero-sub {
+    font-size: 18px;
+    color: var(--ink-light);
+    line-height: 1.7;
+    max-width: 600px;
+    margin: 0 auto 16px;
+    font-weight: 400;
+    animation: fadeUp 0.8s ease 0.3s both;
+  }
+  .hero-maggi {
+    font-size: 15px;
+    color: var(--ink-faint);
+    font-style: italic;
+    margin-bottom: 48px;
+    animation: fadeUp 0.8s ease 0.35s both;
+  }
+  .hero-maggi strong { color: var(--gold-dark); font-style: normal; }
+  .hero-btns {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 40px;
+    animation: fadeUp 0.8s ease 0.4s both;
+  }
+  .btn-primary {
+    background: var(--gold);
+    color: var(--ink);
+    padding: 16px 36px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s;
+    letter-spacing: 0.02em;
+  }
+  .btn-primary:hover {
+    background: var(--gold-dark);
+    color: var(--white);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(139,105,20,0.3);
+  }
+  .btn-secondary {
+    background: transparent;
+    color: var(--gold-dark);
+    padding: 16px 36px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1.5px solid var(--gold);
+    cursor: pointer;
+    transition: all 0.25s;
+  }
+  .btn-secondary:hover {
+    background: rgba(201,168,76,0.1);
+    transform: translateY(-2px);
+  }
+  .hero-trust {
+    display: flex;
+    gap: 32px;
+    justify-content: center;
+    flex-wrap: wrap;
+    animation: fadeUp 0.8s ease 0.5s both;
+  }
+  .trust-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink-light);
+    font-weight: 500;
+  }
+  .trust-check {
+    width: 18px; height: 18px;
+    background: rgba(34,197,94,0.15);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: #16a34a;
+    flex-shrink: 0;
+  }
+
+  /* STRIP */
+  .strip {
+    background: var(--ink);
+    color: var(--gold-pale);
+    padding: 18px 40px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+  }
+  .strip-inner {
+    display: flex;
+    gap: 48px;
+    justify-content: center;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .strip-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .strip-dot {
+    width: 4px; height: 4px;
+    background: var(--gold);
+    border-radius: 50%;
+  }
+
+  /* HOW IT WORKS */
+  .maggi-section {
+    padding: 100px 40px;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+  }
+  .section-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 20px;
+  }
+  .section-h2 {
+    font-family: var(--serif);
+    font-size: clamp(36px, 5vw, 64px);
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--ink);
+    margin-bottom: 20px;
+  }
+  .section-h2 em { font-style: italic; color: var(--gold); }
+  .section-sub {
+    font-size: 17px;
+    color: var(--ink-light);
+    max-width: 560px;
+    margin: 0 auto 64px;
+    line-height: 1.7;
+  }
+  .steps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    max-width: 860px;
+    margin: 0 auto;
+    background: rgba(201,168,76,0.15);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .step-card {
+    background: var(--white);
+    padding: 48px 36px;
+    text-align: center;
+    transition: background 0.3s;
+  }
+  .step-card:hover { background: #FFFBF2; }
+  .step-num {
+    font-family: var(--serif);
+    font-size: 72px;
+    font-weight: 300;
+    color: rgba(201,168,76,0.25);
+    line-height: 1;
+    margin-bottom: 16px;
+  }
+  .step-icon { font-size: 36px; margin-bottom: 16px; }
+  .step-title {
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 10px;
+  }
+  .step-desc { font-size: 14px; color: var(--ink-light); line-height: 1.6; }
+
+  /* WHATSAPP DEMO */
+  .demo-section {
+    padding: 100px 40px;
+    background: var(--cream-dark);
+    position: relative;
+    z-index: 1;
+  }
+  .demo-inner {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 80px;
+    align-items: center;
+  }
+  .demo-text .section-eyebrow { color: var(--gold-dark); }
+  .demo-text .section-h2 { color: var(--ink); margin-bottom: 20px; }
+  .demo-text .section-h2 em { color: var(--gold); }
+  .demo-text p {
+    color: var(--ink-light);
+    font-size: 16px;
+    line-height: 1.7;
+    margin-bottom: 20px;
+  }
+  .demo-text p.hindi-note {
+    font-size: 14px;
+    color: var(--ink-faint);
+    font-style: italic;
+    margin-bottom: 32px;
+  }
+
+  .wa-phone-wrap { display: flex; justify-content: center; }
+  .wa-phone {
+    width: 300px;
+    border-radius: 36px;
+    overflow: hidden;
+    box-shadow:
+      0 40px 80px rgba(26,18,9,0.18),
+      0 0 0 10px #1a1209,
+      0 0 0 12px #3D2E0F;
+    background: #fff;
+  }
+
+  .wa-status-bar {
+    background: #075E54;
+    padding: 8px 18px 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #fff;
+    font-weight: 600;
+  }
+  .wa-status-icons { display: flex; gap: 4px; align-items: center; font-size: 10px; }
+
+  .wa-header {
+    background: #075E54;
+    padding: 8px 14px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .wa-back { color: rgba(255,255,255,0.85); font-size: 20px; line-height:1; }
+  .wa-avatar {
+    width: 36px; height: 36px;
+    background: #25D366;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+    flex-shrink: 0;
+    font-family: var(--serif);
+  }
+  .wa-contact-info { flex: 1; }
+  .wa-contact-name { font-size: 15px; font-weight: 600; color: #fff; line-height: 1.2; }
+  .wa-contact-status { font-size: 11px; color: rgba(255,255,255,0.75); }
+  .wa-header-icons { display: flex; gap: 18px; color: rgba(255,255,255,0.85); font-size: 15px; }
+
+  .wa-chat-bg {
+    background: #EFE7DD;
+    padding: 10px 8px;
+    min-height: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow: hidden;
+  }
+
+  .wa-date-chip { text-align: center; margin: 4px 0 8px; }
+  .wa-date-chip span {
+    background: rgba(255,255,255,0.65);
+    color: rgba(0,0,0,0.45);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  .wa-msg { display: flex; margin-bottom: 2px; }
+  .wa-msg.received { justify-content: flex-start; }
+  .wa-msg.sent { justify-content: flex-end; }
+
+  .wa-bubble {
+    max-width: 85%;
+    padding: 7px 10px 18px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    position: relative;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+  }
+  .wa-msg.received .wa-bubble {
+    background: #fff;
+    color: #111;
+    border-top-left-radius: 0;
+  }
+  .wa-msg.sent .wa-bubble {
+    background: #D9FDD3;
+    color: #111;
+    border-top-right-radius: 0;
+  }
+
+  .wa-bubble-time {
+    position: absolute;
+    bottom: 4px;
+    right: 8px;
+    font-size: 10px;
+    color: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .wa-ticks { color: #53BDEB; font-size: 11px; }
+
+  .wa-menu-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 2px 0;
+    font-size: 12.5px;
+    color: #111;
+  }
+  .wa-menu-arrow { color: #075E54; font-size: 11px; margin-top: 2px; flex-shrink:0; }
+
+  .wa-photo-bubble {
+    background: #D9FDD3;
+    border-radius: 8px;
+    border-top-right-radius: 0;
+    overflow: hidden;
+    max-width: 85%;
+    align-self: flex-end;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    position: relative;
+  }
+  .wa-photo-inner {
+    background: #b2dfb0;
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 140px;
+  }
+  .wa-photo-inner .photo-icon { font-size: 28px; }
+  .wa-photo-inner .photo-label { font-size: 11px; color: rgba(0,0,0,0.5); }
+  .wa-photo-caption {
+    padding: 4px 10px 16px;
+    font-size: 11px;
+    color: rgba(0,0,0,0.35);
+    text-align: right;
+  }
+
+  .wa-result-bubble {
+    background: #fff;
+    border-radius: 8px;
+    border-top-left-radius: 0;
+    overflow: hidden;
+    max-width: 85%;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+  }
+  .wa-result-inner {
+    background: linear-gradient(135deg, #C9A84C22, #C9A84C11);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid rgba(201,168,76,0.2);
+  }
+  .wa-result-inner .result-icon { font-size: 28px; }
+  .wa-result-inner .result-label { font-size: 11px; color: rgba(0,0,0,0.45); }
+  .wa-result-caption {
+    padding: 6px 10px 16px;
+    font-size: 12px;
+    color: #333;
+  }
+  .wa-result-time {
+    position: absolute;
+    bottom: 4px;
+    right: 8px;
+    font-size: 10px;
+    color: rgba(0,0,0,0.3);
+  }
+
+  .wa-input-bar {
+    background: #F0F2F5;
+    padding: 7px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-top: 1px solid rgba(0,0,0,0.06);
+  }
+  .wa-input-field {
+    flex: 1;
+    background: #fff;
+    border-radius: 22px;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .wa-send-btn {
+    width: 38px; height: 38px;
+    background: #075E54;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+
+  /* FEATURES */
+  .features-section {
+    padding: 100px 40px;
+    position: relative;
+    z-index: 1;
+  }
+  .features-header { text-align: center; margin-bottom: 64px; }
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    max-width: 1100px;
+    margin: 0 auto;
+    background: rgba(201,168,76,0.12);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .feature-card {
+    background: var(--white);
+    padding: 48px 36px;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .feature-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--gold), var(--gold-light));
+    transform: scaleX(0);
+    transition: transform 0.3s ease;
+  }
+  .feature-card:hover::before { transform: scaleX(1); }
+  .feature-card:hover { background: #FFFBF2; }
+  .feature-icon { font-size: 40px; margin-bottom: 20px; display: block; }
+  .feature-title {
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 12px;
+    line-height: 1.2;
+  }
+  .feature-desc { font-size: 14px; color: var(--ink-light); line-height: 1.7; }
+
+  /* INDIA */
+  .india-section {
+    background: linear-gradient(135deg, var(--gold-dark) 0%, #6B4F10 100%);
+    padding: 100px 40px;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+  }
+  .india-section::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .india-section .section-h2 { color: var(--white); font-size: clamp(32px,5vw,56px); margin-bottom: 24px; }
+  .india-section .section-h2 em { color: var(--gold-light); }
+  .india-desc { font-size: 18px; color: rgba(255,255,255,0.75); max-width: 560px; margin: 0 auto 64px; line-height: 1.7; }
+  .india-badges { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
+  .india-badge {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 12px;
+    padding: 24px 32px;
+    color: var(--white);
+    text-align: center;
+    min-width: 160px;
+  }
+  .india-badge-icon { font-size: 32px; margin-bottom: 8px; }
+  .india-badge-label { font-size: 14px; font-weight: 600; opacity: 0.9; }
+
+  /* TRUST */
+  .trust-section {
+    padding: 100px 40px;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+    background: var(--white);
+  }
+  .trust-section .section-h2 { margin-bottom: 24px; }
+  .trust-lines { max-width: 640px; margin: 0 auto 48px; }
+  .trust-line { font-size: 18px; color: var(--ink-light); line-height: 1.9; padding: 6px 0; }
+  .trust-line strong { color: var(--ink); font-weight: 600; }
+  .trust-line em { font-family: var(--serif); font-style: italic; font-size: 20px; color: var(--gold-dark); }
+  .trust-secret { font-family: var(--serif); font-size: 28px; font-weight: 600; color: var(--ink); font-style: italic; margin-bottom: 48px; }
+  .trust-icons { display: flex; gap: 40px; justify-content: center; flex-wrap: wrap; }
+  .trust-icon-item { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .trust-icon-circle {
+    width: 64px; height: 64px;
+    background: rgba(201,168,76,0.1);
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+  }
+  .trust-icon-label { font-size: 13px; font-weight: 600; color: var(--ink-light); }
+
+  /* PRICING */
+  .pricing-section {
+    padding: 100px 40px;
+    background: var(--ink);
+    position: relative;
+    z-index: 1;
+  }
+  .pricing-section::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(201,168,76,0.05) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .pricing-section .section-eyebrow { color: var(--gold-light); }
+  .pricing-section .section-h2 { color: var(--white); }
+  .pricing-section .section-h2 em { color: var(--gold-light); }
+  .pricing-section .section-sub { color: rgba(255,255,255,0.5); }
+  .pricing-header { text-align: center; margin-bottom: 16px; position: relative; }
+  .pricing-trial-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(34,197,94,0.15);
+    border: 1px solid rgba(34,197,94,0.3);
+    border-radius: 100px;
+    padding: 8px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #4ade80;
+    margin-bottom: 48px;
+    position: relative;
+  }
+  .pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+    position: relative;
+  }
+  .price-card {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(201,168,76,0.15);
+    border-radius: 20px;
+    padding: 36px 28px;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .price-card:hover { background: rgba(255,255,255,0.07); border-color: rgba(201,168,76,0.35); transform: translateY(-4px); }
+  .price-card.featured {
+    background: linear-gradient(135deg, rgba(201,168,76,0.15), rgba(201,168,76,0.05));
+    border-color: var(--gold);
+  }
+  .price-card.featured::before {
+    content: 'BEST SELLER';
+    position: absolute;
+    top: 16px; right: -28px;
+    background: var(--gold);
+    color: var(--ink);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    padding: 4px 40px;
+    transform: rotate(45deg);
+  }
+  .price-plan { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin-bottom: 20px; }
+  .price-original { font-size: 14px; color: rgba(255,255,255,0.3); text-decoration: line-through; margin-bottom: 4px; }
+  .price-amount { font-family: var(--serif); font-size: 42px; font-weight: 600; color: var(--white); line-height: 1; margin-bottom: 4px; }
+  .price-period { font-size: 14px; color: rgba(255,255,255,0.4); }
+  .price-per-image { display: inline-block; background: rgba(34,197,94,0.15); color: #4ade80; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 100px; margin: 12px 0 24px; }
+  .price-features { list-style: none; margin-bottom: 32px; }
+  .price-features li { display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(255,255,255,0.65); padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .price-features li:last-child { border-bottom: none; }
+  .price-features li::before { content: '✓'; color: var(--gold); font-weight: 700; flex-shrink: 0; }
+  .price-btn { width: 100%; padding: 14px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.25s; border: none; letter-spacing: 0.02em; }
+  .price-btn-outline { background: transparent; border: 1.5px solid rgba(201,168,76,0.4); color: var(--gold-light); }
+  .price-btn-outline:hover { background: rgba(201,168,76,0.1); border-color: var(--gold); }
+  .price-btn-solid { background: var(--gold); color: var(--ink); }
+  .price-btn-solid:hover { background: var(--gold-light); transform: translateY(-1px); }
+
+  /* FAQ */
+  .faq-section { padding: 100px 40px; position: relative; z-index: 1; }
+  .faq-inner { max-width: 720px; margin: 0 auto; }
+  .faq-header { text-align: center; margin-bottom: 64px; }
+  .faq-item { border-bottom: 1px solid rgba(201,168,76,0.2); }
+  .faq-question { width: 100%; background: none; border: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 24px 0; text-align: left; gap: 16px; }
+  .faq-q-text { font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+  .faq-icon { font-size: 20px; color: var(--gold); flex-shrink: 0; transition: transform 0.3s; font-weight: 300; }
+  .faq-icon.open { transform: rotate(45deg); }
+  .faq-answer { overflow: hidden; transition: max-height 0.4s ease, padding 0.3s ease; max-height: 0; padding-bottom: 0; }
+  .faq-answer.open { max-height: 300px; padding-bottom: 24px; }
+  .faq-a-text { font-size: 15px; color: var(--ink-light); line-height: 1.8; }
+
+  /* CTA */
+  .cta-section {
+    padding: 120px 40px;
+    text-align: center;
+    background: var(--gold);
+    position: relative;
+    z-index: 1;
+  }
+  .cta-section .section-h2 {
+    font-size: clamp(40px, 6vw, 72px);
+    margin-bottom: 20px;
+    color: var(--ink);
+  }
+  .cta-section .section-h2 em { color: var(--ink); font-style: italic; }
+  .cta-section p { font-size: 18px; color: rgba(26,18,9,0.7); margin-bottom: 48px; line-height: 1.6; }
+  .cta-section .btn-cta-dark {
+    background: var(--ink);
+    color: var(--white);
+    padding: 18px 48px;
+    border-radius: 8px;
+    font-size: 18px;
+    font-weight: 700;
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s;
+    letter-spacing: 0.02em;
+  }
+  .cta-section .btn-cta-dark:hover { background: #2d1f08; transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+  .cta-section .cta-note { font-size: 13px; color: rgba(26,18,9,0.5); margin-top: 16px; margin-bottom: 0; }
+
+  /* FOOTER */
+  .footer { background: var(--ink); color: rgba(255,255,255,0.5); padding: 60px 40px 40px; position: relative; z-index: 1; }
+  .footer-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 48px; flex-wrap: wrap; gap: 40px; }
+  .footer-logo { font-family: var(--serif); font-size: 32px; font-weight: 600; color: var(--gold-light); }
+  .footer-tagline { font-size: 14px; color: rgba(255,255,255,0.35); margin-top: 8px; font-style: italic; font-family: var(--serif); }
+  .footer-links { display: flex; gap: 48px; flex-wrap: wrap; }
+  .footer-col h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-bottom: 16px; }
+  .footer-col a { display: block; font-size: 14px; color: rgba(255,255,255,0.5); text-decoration: none; padding: 4px 0; transition: color 0.2s; }
+  .footer-col a:hover { color: var(--gold-light); }
+  .footer-bottom { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 13px; }
+  .footer-made { display: flex; align-items: center; gap: 8px; }
+
+  /* WA FLOAT */
+  .wa-float {
+    position: fixed;
+    bottom: 32px; right: 32px;
+    width: 60px; height: 60px;
+    background: var(--whatsapp);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 4px 20px rgba(37,211,102,0.4);
+    cursor: pointer;
+    z-index: 200;
+    transition: all 0.3s;
+    text-decoration: none;
+    animation: waPulse 3s ease infinite;
+  }
+  .wa-float:hover { transform: scale(1.1); box-shadow: 0 8px 32px rgba(37,211,102,0.5); }
+  .wa-tooltip {
+    position: absolute;
+    right: 72px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 14px;
+    border-radius: 8px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(8px);
+    transition: all 0.3s;
+    pointer-events: none;
+  }
+  .wa-float:hover .wa-tooltip { opacity: 1; transform: translateX(0); }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(26,18,9,0.8);
+    backdrop-filter: blur(8px);
+    z-index: 300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeIn 0.3s ease;
+  }
+  .modal { background: var(--cream); border-radius: 24px; padding: 48px; max-width: 480px; width: 100%; position: relative; animation: slideUp 0.4s ease; }
+  .modal-close { position: absolute; top: 20px; right: 20px; background: none; border: none; font-size: 24px; cursor: pointer; color: var(--ink-faint); line-height: 1; }
+  .modal-close:hover { color: var(--ink); }
+  .modal h3 { font-family: var(--serif); font-size: 32px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+  .modal p { font-size: 15px; color: var(--ink-light); margin-bottom: 32px; line-height: 1.6; }
+  .form-field { margin-bottom: 16px; }
+  .form-field label { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-light); margin-bottom: 8px; }
+  .form-field input, .form-field select { width: 100%; padding: 14px 16px; border: 1.5px solid rgba(201,168,76,0.25); border-radius: 10px; background: var(--white); font-size: 15px; color: var(--ink); font-family: var(--sans); outline: none; transition: border-color 0.2s; }
+  .form-field input:focus, .form-field select:focus { border-color: var(--gold); }
+  .form-submit { width: 100%; margin-top: 8px; }
+  .modal-success { text-align: center; padding: 20px 0; }
+  .modal-success .success-icon { font-size: 64px; margin-bottom: 16px; }
+  .modal-success h3 { font-family: var(--serif); font-size: 28px; color: var(--ink); margin-bottom: 12px; }
+  .modal-success p { font-size: 15px; color: var(--ink-light); margin-bottom: 0; }
+
+  /* ANIMATIONS */
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(0.8); } }
+  @keyframes waPulse { 0%, 100% { box-shadow: 0 4px 20px rgba(37,211,102,0.4); } 50% { box-shadow: 0 4px 32px rgba(37,211,102,0.7); } }
+
+  .reveal { opacity: 0; transform: translateY(32px); transition: opacity 0.7s ease, transform 0.7s ease; }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+
+  /* MOBILE */
+  @media (max-width: 768px) {
+    .nav { padding: 16px 20px; }
+    .nav.scrolled { padding: 12px 20px; }
+    .nav-links, .nav-cta { display: none; }
+    .nav-mobile-btn { display: block; }
+    .hero { padding: 100px 20px 60px; }
+    .steps-grid { grid-template-columns: 1fr; }
+    .demo-inner { grid-template-columns: 1fr; gap: 48px; }
+    .features-grid { grid-template-columns: 1fr; }
+    .pricing-grid { grid-template-columns: 1fr; }
+    .footer-top { flex-direction: column; }
+    .footer-links { gap: 32px; }
+    .footer-bottom { flex-direction: column; text-align: center; }
+    .strip-inner { gap: 20px; }
+    .india-badges { gap: 16px; }
+    .trust-icons { gap: 24px; }
+    .maggi-section, .features-section, .trust-section, .faq-section, .cta-section { padding: 70px 20px; }
+    .demo-section, .india-section, .pricing-section { padding: 70px 20px; }
+    .modal { padding: 32px 24px; }
+  }
+`;
 
 const features = [
-  {
-    icon: '👗',
-    title: 'Model Placement',
-    hindi: 'Real Model Pe Dikhao',
-    desc: 'Apni jewelry ko AI models pe instantly place karo — alag-alag skin tones, poses, styles mein. Studio booking? Bilkul nahin chahiye.',
-  },
-  {
-    icon: '📸',
-    title: 'Catalogue Images',
-    hindi: 'Professional Catalog Ready',
-    desc: 'Print-ready catalogue images seconds mein. Retailers ko, exhibitions ke liye, ya website pe — sab ke liye perfect quality.',
-  },
-  {
-    icon: '💎',
-    title: 'Gemstone Color Change',
-    hindi: 'Color Change, Ek Click Mein',
-    desc: 'Ruby, Emerald, Sapphire, Amethyst — ek hi design mein saare colors. Customer ki pasand ke saath instantly match karo.',
-  },
-  {
-    icon: '📱',
-    title: 'Social Media Campaigns',
-    hindi: 'Roz Naye Posts',
-    desc: 'Instagram reels, WhatsApp status, Facebook ads — har platform ke liye size-perfect content. Festival campaigns bhi ready.',
-  },
-  {
-    icon: '📊',
-    title: 'Diamond & Gold Rates',
-    hindi: 'Live Rates Integrate',
-    desc: 'Aaj ke gold aur diamond rates ke saath price tags auto-update. Transparent pricing jo customers ka trust badhaye.',
-  },
-  {
-    icon: '⚡',
-    title: 'Bulk Generation',
-    hindi: '500+ Designs, Ek Raat Mein',
-    desc: 'Poora season collection ek saath process karo. Wedding season, Diwali, Akshaya Tritiya — pehle se taiyaar raho.',
-  },
-]
-
-const steps = [
-  {
-    step: '01',
-    icon: '📱',
-    title: 'Photo Bhejo',
-    desc: 'Apni jewelry ka photo WhatsApp pe ya app mein upload karo. Koi special camera nahin chahiye — phone ka normal photo kaafi hai.',
-  },
-  {
-    step: '02',
-    icon: '🤖',
-    title: 'AI Kaam Kare',
-    desc: 'Hamara AI instantly background remove karta hai, lighting perfect karta hai, aur model pe professionally place karta hai.',
-  },
-  {
-    step: '03',
-    icon: '✅',
-    title: 'Download Karo',
-    desc: 'Studio-quality images 60 seconds mein ready. Download karo, catalogue mein lagao, ya directly share karo.',
-  },
-]
+  { icon: "💎", title: "Model Placement", desc: "Put your Polki, Kundan, Meenakari, Jadau or Temple jewelry on beautiful AI Indian models. Professional photoshoot quality in 60 seconds." },
+  { icon: "📸", title: "Catalogue Images", desc: "Clean white background. Studio lighting. E-commerce ready images for your website, Instagram, or print catalogue. Zero editing needed." },
+  { icon: "💍", title: "Gemstone Colour Change", desc: "Ruby to Sapphire. Emerald to Yellow Sapphire. Any stone, any colour. Show every variation without reshooting. Done in under a minute." },
+  { icon: "📱", title: "Social Media Campaigns", desc: "Diwali posts. Dhanteras offers. Wedding season promotions. Festive content ready before the season starts. No designer needed." },
+  { icon: "💰", title: "Diamond & Gold Rates", desc: "Enter carat, colour, clarity, cut — get instant market-rate pricing guidance. Plus live IBJA gold and silver rates for your city every morning." },
+  { icon: "⚡", title: "Bulk Generation", desc: "Need 30 catalogue images at once? Upload once. Kiara generates all variations while you have chai. No extra cost, no extra effort." }
+];
 
 const pricing = [
-  {
-    name: 'Starter',
-    price: '₹5,999',
-    period: '/month',
-    tag: null,
-    features: [
-      '50 AI images/month',
-      'Model placement',
-      'Catalogue images',
-      'WhatsApp delivery',
-      '3 background styles',
-      'Email support',
-    ],
-    cta: 'Shuru Karo',
-    highlight: false,
-  },
-  {
-    name: 'Growth',
-    price: '₹8,999',
-    period: '/month',
-    tag: 'MOST POPULAR',
-    features: [
-      '150 AI images/month',
-      'All Starter features',
-      'Gemstone color change',
-      'Social media templates',
-      'Live gold/diamond rates',
-      'Priority support',
-    ],
-    cta: 'Badhte Raho',
-    highlight: true,
-  },
-  {
-    name: 'Studio',
-    price: '₹13,999',
-    period: '/month',
-    tag: null,
-    features: [
-      '500 AI images/month',
-      'All Growth features',
-      'Bulk generation (500+)',
-      'Custom backgrounds',
-      'Festival campaign packs',
-      'Dedicated manager',
-    ],
-    cta: 'Pro Bano',
-    highlight: false,
-  },
-  {
-    name: 'Enterprise',
-    price: '₹16,999',
-    period: '/month',
-    tag: null,
-    features: [
-      'Unlimited AI images',
-      'All Studio features',
-      'API access',
-      'White-label option',
-      'Custom integrations',
-      '24/7 priority support',
-    ],
-    cta: 'Baat Karo',
-    highlight: false,
-  },
-]
+  { plan: "Starter", original: "₹7,500", amount: "₹5,999", perImage: "₹99.98 / image", features: ["60 Image Generations", "1 User", "All 6 features", "WhatsApp support"], featured: false },
+  { plan: "Growth", original: "₹11,000", amount: "₹8,999", perImage: "₹89.99 / image", features: ["100 Image Generations", "2 Users", "All 6 features", "WhatsApp support"], featured: false },
+  { plan: "Studio", original: "₹17,000", amount: "₹13,999", perImage: "₹55.99 / image", features: ["250 Image Generations", "3 Users", "All 6 features", "Priority support", "Bulk generation"], featured: true },
+  { plan: "Enterprise", original: "₹21,000", amount: "₹16,999", perImage: "₹33.99 / image", features: ["500 Image Generations", "5 Users", "All 6 features", "Dedicated support", "Bulk generation", "Custom templates"], featured: false }
+];
 
 const faqs = [
-  {
-    q: 'Kya meri jewelry ke designs safe hain?',
-    a: 'Bilkul. Aapki designs sirf aapki hain. Hum kabhi bhi kisi ke saath share, sell, ya use nahin karte. Aapka data end-to-end encrypted hai — upload se lekar delivery tak. 30 din baad automatically delete ho jaata hai.',
-  },
-  {
-    q: 'Kitne time mein images milti hain?',
-    a: 'Sirf 60 seconds mein. WhatsApp pe photo bhejo, 1 minute mein studio-quality image aapke paas wapas hogi. Koi wait nahin, koi queue nahin — real-time processing.',
-  },
-  {
-    q: 'Kya mujhe koi training leni padegi?',
-    a: 'Bilkul nahin. Agar aap WhatsApp use kar sakte ho, Karat use kar sakte ho. Koi app download nahin, koi software seekhna nahin, koi technical knowledge nahin chahiye.',
-  },
-  {
-    q: 'Kya ye real model pe dikha sakte hain?',
-    a: 'Haan! Hamari AI different skin tones, poses, aur styling ke saath aapki jewelry professionally place karti hai. Multiple models available hain — aap apni target audience ke hisaab se choose kar sakte ho.',
-  },
-  {
-    q: 'Agar image pasand nahi aayi toh?',
-    a: 'Revisions milti hain — style, background, lighting, angle sab change kar sakte ho jab tak perfect na ho jaye. Growth plan se upar unlimited revisions hain.',
-  },
-  {
-    q: 'Kya bulk orders handle kar sakte ho?',
-    a: 'Haan, easily. Studio aur Enterprise plans mein 500+ designs ek saath process hoti hain. Wedding season, Diwali collection, ya poori catalogue — raat bhar mein ready.',
-  },
-  {
-    q: 'Physical studio se kaise better hai ye?',
-    a: 'Studio shoot mein ek design ki photo ke liye ₹500-2000 lagte hain, plus travel time, editing time, retakes. Karat mein har image ₹30-120 mein aati hai, 60 seconds mein. Mahine bhar mein lakhs ki bachat.',
-  },
-]
+  { q: "Kiara kaise kaam karti hai?", a: "Bahut simple hai. WhatsApp pe 'Hi' bhejiye. Kiara aapko ek menu degi. Aap kya banana chahte hain woh choose kariye. Apni jewelry ki photo bhejiye. 60 seconds mein aapka image taiyaar. Koi prompt nahi. Koi technical knowledge nahi." },
+  { q: "Kya mujhe kuch seekhna padega?", a: "Bilkul nahi. Agar aap WhatsApp use karte hain, aap Kiara use kar sakte hain. No prompts. No buttons to learn. No app to download. If you can use WhatsApp, you can use Kiara." },
+  { q: "Kya free trial hai?", a: "Haan! Pehle 15 images bilkul free hain. Agar aapko pasand nahi aaya, poora paisa wapas — no questions asked. 7 din ke andar refund guaranteed." },
+  { q: "Konsi jewelry ke liye best hai?", a: "Polki, Kundan, Meenakari, Jadau, Temple, Diamond, Gold, Silver — sab ke liye kaam karti hai. Most jewelry AI tools are built for western jewelry. Kiara is built specifically for Indian jewelry." },
+  { q: "Meri designs safe hain?", a: "100%. We never save your jewelry photos. We never share them with anyone. We never sell them. What you send on WhatsApp stays between you and Kiara. Not even we can see your designs after processing." }
+];
 
-const trustPoints = [
-  { icon: '🛡️', label: 'End-to-End Encrypted' },
-  { icon: '🔐', label: 'No Data Sharing, Ever' },
-  { icon: '🗑️', label: 'Auto-Delete After 30 Days' },
-  { icon: '✅', label: 'GDPR & IT Act Compliant' },
-  { icon: '🇮🇳', label: 'Made in India' },
-]
+export default function KiaraLanding() {
+  const [scrolled, setScrolled] = useState(false);
+  const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [showModal, setShowModal] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [form, setForm] = useState({ name: "", phone: "", city: "" });
 
-const stats = [
-  { num: '500+', label: 'Active Jewelers' },
-  { num: '2M+', label: 'Images Generated' },
-  { num: '60s', label: 'Avg Delivery Time' },
-  { num: '98%', label: 'Satisfied Customers' },
-]
+  useEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 40);
+    window.addEventListener("scroll", handleScroll);
 
-export default function Home() {
-  const [openFaq, setOpenFaq] = useState<number | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add("visible"); observer.unobserve(e.target); }
+      }),
+      { threshold: 0.1 }
+    );
+    document.querySelectorAll(".reveal").forEach(el => observer.observe(el));
+
+    const timer = setTimeout(() => setShowModal(true), 25000);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.phone || !form.city) return;
+    setSubmitted(true);
+  };
 
   return (
-    <main className="min-h-screen" style={{ backgroundColor: CREAM }}>
-      {/* ── Navbar ── */}
-      <nav
-        className="fixed top-0 w-full z-50 border-b border-yellow-100"
-        style={{ backgroundColor: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(12px)' }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
-          <a href="#" className="flex items-center gap-2 text-2xl font-bold" style={{ color: GOLD }}>
-            ✦ Karat
-          </a>
+    <>
+      <style>{styles}</style>
 
-          {/* Desktop nav */}
-          <div className="hidden md:flex items-center gap-8 text-sm font-medium text-gray-600">
-            <a href="#features" className="hover:text-yellow-600 transition-colors">Features</a>
-            <a href="#how" className="hover:text-yellow-600 transition-colors">Kaise Kaam Karta Hai</a>
-            <a href="#pricing" className="hover:text-yellow-600 transition-colors">Pricing</a>
-            <a href="#faq" className="hover:text-yellow-600 transition-colors">FAQ</a>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <a
-              href="#pricing"
-              className="hidden sm:inline-flex items-center px-5 py-2.5 rounded-full text-sm font-bold text-white transition-all hover:opacity-90 hover:scale-105 shadow-md"
-              style={{ backgroundColor: GOLD }}
-            >
-              Free Trial Shuru Karo
-            </a>
-            {/* Mobile menu button */}
-            <button
-              className="md:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100"
-              onClick={() => setMenuOpen(!menuOpen)}
-              aria-label="Toggle menu"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                {menuOpen
-                  ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />}
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile menu */}
-        {menuOpen && (
-          <div className="md:hidden bg-white border-t border-gray-100 px-4 py-4 space-y-3">
-            {['features', 'how', 'pricing', 'faq'].map((id) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className="block text-gray-700 font-medium py-2 hover:text-yellow-600"
-                onClick={() => setMenuOpen(false)}
-              >
-                {id === 'how' ? 'Kaise Kaam Karta Hai' : id.charAt(0).toUpperCase() + id.slice(1)}
-              </a>
-            ))}
-            <a
-              href="#pricing"
-              className="block text-center py-3 rounded-full font-bold text-white"
-              style={{ backgroundColor: GOLD }}
-              onClick={() => setMenuOpen(false)}
-            >
-              Free Trial Shuru Karo
-            </a>
-          </div>
-        )}
+      {/* NAV */}
+      <nav className={`nav ${scrolled ? "scrolled" : ""}`}>
+        <a href="#" className="nav-logo">Kiara</a>
+        <ul className="nav-links">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="mailto:hello@kiara.ai">Contact</a></li>
+        </ul>
+        <button className="nav-cta" onClick={() => setShowModal(true)}>Start Free — 15 Images</button>
+        <button className="nav-mobile-btn">☰</button>
       </nav>
 
-      {/* ── Hero ── */}
-      <section className="pt-28 pb-20 px-4 text-center">
-        <div className="max-w-5xl mx-auto">
-          <div
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold mb-8 border"
-            style={{ color: GOLD, backgroundColor: '#FFF9E6', borderColor: '#F0D060' }}
-          >
-            ✨ India&apos;s First AI Jewelry Studio
+      {/* HERO */}
+      <section className="hero">
+        <div className="hero-inner">
+          <div className="hero-badge">
+            <span className="hero-badge-dot" />
+            WhatsApp AI for Indian Jewelers
           </div>
-
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-gray-900 leading-[1.1] tracking-tight mb-6">
-            Stop spending{' '}
-            <span
-              className="relative"
-              style={{ color: GOLD }}
-            >
-              lakhs on shoots
-              <svg
-                className="absolute -bottom-2 left-0 w-full"
-                viewBox="0 0 300 12"
-                preserveAspectRatio="none"
-                style={{ height: '8px' }}
-              >
-                <path
-                  d="M0,8 Q75,2 150,8 Q225,14 300,8"
-                  fill="none"
-                  stroke="#D4AF37"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
-          </h1>
-
-          <p className="text-xl sm:text-2xl font-bold text-gray-500 mb-3 tracking-wide">
-            One photo. One minute. One catalog.
+          <h1 className="hero-h1">Stop spending <em>lakhs</em><br />on shoots.</h1>
+          <p className="hero-tagline">One photo. One minute. One catalog.</p>
+          <p className="hero-sub">
+            Send your jewelry on WhatsApp. Get studio-quality images in 60 seconds.
+            No studio. No editor. No learning curve.
           </p>
-
-          <p className="text-base sm:text-lg text-gray-500 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Apni jewelry ka photo{' '}
-            <span className="font-semibold text-gray-700">WhatsApp pe bhejo.</span>{' '}
-            60 seconds mein studio-quality images milti hain.{' '}
-            <br className="hidden sm:block" />
-            <span className="font-semibold text-gray-800">No studio. No editor. No learning.</span>
+          <p className="hero-maggi">
+            <strong>&ldquo;If Maggi can be made in 2 minutes,</strong> your catalog can be ready in 1.&rdquo;
           </p>
-
-          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-8">
-            <a
-              href="#pricing"
-              className="w-full sm:w-auto px-8 py-4 rounded-full text-lg font-bold text-white shadow-xl transition-all hover:scale-105 hover:shadow-2xl"
-              style={{ backgroundColor: GOLD }}
-            >
-              Abhi Try Karo — Free ✦
-            </a>
-            <a
-              href="#how"
-              className="w-full sm:w-auto px-8 py-4 rounded-full text-lg font-semibold border-2 border-gray-200 text-gray-700 hover:border-yellow-400 hover:text-yellow-700 transition-all bg-white"
-            >
-              Kaise Kaam Karta Hai? →
-            </a>
+          <div className="hero-btns">
+            <button className="btn-primary" onClick={() => setShowModal(true)}>Start Free — 15 Images</button>
+            <a href="#features" className="btn-secondary">See How It Works ↓</a>
           </div>
-
-          <p className="text-sm text-gray-400 font-medium">
-            ✓ No credit card required &nbsp;·&nbsp; ✓ 7-day free trial &nbsp;·&nbsp; ✓ Cancel anytime
-          </p>
-        </div>
-      </section>
-
-      {/* ── Stats Banner ── */}
-      <section className="py-10 bg-white border-y border-gray-100">
-        <div className="max-w-5xl mx-auto px-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            {stats.map(({ num, label }) => (
-              <div key={label}>
-                <div className="text-3xl sm:text-4xl font-black mb-1" style={{ color: GOLD }}>
-                  {num}
-                </div>
-                <div className="text-sm text-gray-500 font-medium">{label}</div>
+          <div className="hero-trust">
+            {["No credit card required", "15 images free", "Full refund if not satisfied"].map(t => (
+              <div className="trust-item" key={t}>
+                <div className="trust-check">✓</div>
+                <span>{t}</span>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── How It Works ── */}
-      <section id="how" className="py-24 px-4" style={{ backgroundColor: CREAM }}>
-        <div className="max-w-5xl mx-auto text-center">
-          <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-3">
-            Sirf Teen Steps
-          </h2>
-          <p className="text-gray-500 mb-14 text-lg">
-            Itna simple hai ki believe nahin hoga
-          </p>
+      {/* STRIP */}
+      <div className="strip">
+        <div className="strip-inner">
+          {["Mumbai", "Surat", "Jaipur", "Delhi", "Hyderabad", "Chennai"].map((city, i) => (
+            <div className="strip-item" key={city}>
+              {i > 0 && <div className="strip-dot" />}
+              <span>{city}</span>
+            </div>
+          ))}
+        </div>
+      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative">
-            {/* Connector line on desktop */}
-            <div className="hidden md:block absolute top-12 left-1/4 right-1/4 h-0.5 bg-gradient-to-r from-yellow-200 via-yellow-400 to-yellow-200" />
+      {/* HOW IT WORKS */}
+      <section className="maggi-section reveal" id="features">
+        <p className="section-eyebrow">How It Works</p>
+        <h2 className="section-h2">Simple as <em>sending a photo</em></h2>
+        <p className="section-sub">If you can use WhatsApp, you can use Kiara. No prompts to write. No buttons to learn. No app to download.</p>
+        <div className="steps-grid">
+          {[
+            { num: "01", icon: "📱", title: "Sign Up & Get Access", desc: "Create your account, choose a plan, and we connect you to Kiara on WhatsApp instantly." },
+            { num: "02", icon: "📤", title: "Send Your Jewelry Photo", desc: "Just send your jewelry image on WhatsApp. Kiara asks what you want to create. You pick from a simple menu." },
+            { num: "03", icon: "✨", title: "Receive Studio Quality", desc: "60 seconds later — a professional, catalog-ready image lands in your WhatsApp. That&apos;s it." }
+          ].map(step => (
+            <div className="step-card" key={step.num}>
+              <div className="step-num">{step.num}</div>
+              <div className="step-icon">{step.icon}</div>
+              <div className="step-title">{step.title}</div>
+              <p className="step-desc">{step.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
-            {steps.map(({ step, icon, title, desc }) => (
-              <div
-                key={step}
-                className="relative p-8 rounded-3xl bg-white border border-gray-100 shadow-sm hover:shadow-xl transition-all hover:-translate-y-1 text-left"
-              >
-                <div className="text-5xl mb-5">{icon}</div>
-                <div
-                  className="absolute top-5 right-5 text-5xl font-black"
-                  style={{ color: '#F5EFD0' }}
-                >
-                  {step}
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-2">{title}</h3>
-                <p className="text-gray-500 text-sm leading-relaxed">{desc}</p>
+      {/* WHATSAPP DEMO */}
+      <section className="demo-section reveal">
+        <div className="demo-inner">
+          <div className="demo-text">
+            <p className="section-eyebrow">See It In Action</p>
+            <h2 className="section-h2">See exactly how <em>simple it is</em></h2>
+            <p>This is your entire workflow. Just this.</p>
+            <p>No complex software. No editing apps. No design knowledge. Send your jewelry photo. Kiara does the rest.</p>
+            <p className="hindi-note">Hindi mein baat kar sakte hain. English mein bhi. Kiara dono samajhti hai.</p>
+            <button className="btn-primary" onClick={() => setShowModal(true)}>Try Free Now</button>
+          </div>
+
+          <div className="wa-phone-wrap">
+            <div className="wa-phone">
+              <div className="wa-status-bar">
+                <span>9:41</span>
+                <div className="wa-status-icons"><span>●●●</span><span>WiFi</span><span>🔋</span></div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Features ── */}
-      <section id="features" className="py-24 px-4 bg-white">
-        <div className="max-w-6xl mx-auto text-center">
-          <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-3">
-            Sab Kuch Ek Jagah
-          </h2>
-          <p className="text-gray-500 mb-14 text-lg">
-            Jo pehle 10 alag tools se hota tha, ab sirf ek se
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map(({ icon, title, hindi, desc }) => (
-              <div
-                key={title}
-                className="feature-card p-7 rounded-3xl border border-gray-100 hover:border-yellow-300 hover:shadow-xl transition-all text-left group cursor-default"
-                style={{ backgroundColor: CREAM }}
-              >
-                <div className="text-4xl mb-4">{icon}</div>
-                <div className="mb-1">
-                  <h3 className="text-lg font-bold text-gray-900 group-hover:text-yellow-700 transition-colors">
-                    {title}
-                  </h3>
-                  <span className="text-xs font-semibold" style={{ color: GOLD }}>{hindi}</span>
+              <div className="wa-header">
+                <span className="wa-back">‹</span>
+                <div className="wa-avatar">K</div>
+                <div className="wa-contact-info">
+                  <div className="wa-contact-name">Kiara</div>
+                  <div className="wa-contact-status">bot · online</div>
                 </div>
-                <p className="text-gray-500 text-sm leading-relaxed mt-2">{desc}</p>
+                <div className="wa-header-icons"><span>📹</span><span>📞</span><span>⋮</span></div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              <div className="wa-chat-bg">
+                <div className="wa-date-chip"><span>Today</span></div>
 
-      {/* ── Comparison ── */}
-      <section className="py-20 px-4" style={{ backgroundColor: CREAM }}>
-        <div className="max-w-4xl mx-auto text-center">
-          <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-3">
-            Studio vs Karat
-          </h2>
-          <p className="text-gray-500 mb-12 text-lg">Andar se dekho, bahar se samjho</p>
-
-          <div className="overflow-x-auto rounded-3xl shadow-lg border border-gray-100">
-            <table className="w-full min-w-[540px] bg-white">
-              <thead>
-                <tr className="border-b border-gray-100">
-                  <th className="py-5 px-6 text-left text-sm font-semibold text-gray-500">Feature</th>
-                  <th className="py-5 px-6 text-center text-sm font-semibold text-gray-400 bg-gray-50">
-                    Traditional Studio
-                  </th>
-                  <th
-                    className="py-5 px-6 text-center text-sm font-bold rounded-tr-3xl"
-                    style={{ backgroundColor: '#FFF9E6', color: GOLD }}
-                  >
-                    ✦ Karat AI
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ['Cost per image', '₹500 – ₹2,000', '₹30 – ₹120'],
-                  ['Delivery time', '2–7 days', '60 seconds'],
-                  ['Setup needed', 'Studio, lights, models', 'Just WhatsApp'],
-                  ['Editing', 'Extra charge', 'Included'],
-                  ['Bulk discounts', 'Rarely', 'Always'],
-                  ['Color variations', 'Re-shoot karo', 'One click'],
-                  ['Available 24/7', '❌', '✅'],
-                ].map(([feature, studio, karat], i) => (
-                  <tr key={feature} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                    <td className="py-4 px-6 text-sm font-medium text-gray-700">{feature}</td>
-                    <td className="py-4 px-6 text-sm text-center text-gray-400">{studio}</td>
-                    <td className="py-4 px-6 text-sm text-center font-bold" style={{ color: GOLD }}>
-                      {karat}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Pricing ── */}
-      <section id="pricing" className="py-24 px-4 bg-white">
-        <div className="max-w-6xl mx-auto text-center">
-          <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-3">
-            Simple, Honest Pricing
-          </h2>
-          <p className="text-gray-500 mb-14 text-lg">
-            Koi hidden charges nahin. Koi surprise bills nahin. Koi lock-in nahin.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-start">
-            {pricing.map(({ name, price, period, tag, features: planFeatures, cta, highlight }) => (
-              <div
-                key={name}
-                className={`relative rounded-3xl border-2 flex flex-col transition-all ${
-                  highlight
-                    ? 'border-yellow-400 shadow-2xl scale-105 z-10'
-                    : 'border-gray-100 bg-white hover:border-yellow-200 hover:shadow-lg'
-                }`}
-                style={highlight ? { background: 'linear-gradient(135deg, #D4AF37 0%, #C9A227 100%)' } : {}}
-              >
-                {tag && (
-                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs font-black px-4 py-1.5 rounded-full tracking-wide whitespace-nowrap">
-                    {tag}
-                  </div>
-                )}
-
-                <div className="p-6 flex flex-col h-full">
-                  <h3 className={`text-xl font-bold mb-1 ${highlight ? 'text-white' : 'text-gray-900'}`}>
-                    {name}
-                  </h3>
-                  <div className={`flex items-end gap-1 mb-6 ${highlight ? 'text-white' : 'text-gray-900'}`}>
-                    <span className="text-4xl font-black">{price}</span>
-                    <span className={`text-sm mb-1 ${highlight ? 'text-yellow-100' : 'text-gray-400'}`}>
-                      {period}
-                    </span>
-                  </div>
-
-                  <ul className="space-y-2.5 flex-1 text-left mb-6">
-                    {planFeatures.map((f) => (
-                      <li
-                        key={f}
-                        className={`flex items-start gap-2 text-sm ${
-                          highlight ? 'text-yellow-50' : 'text-gray-600'
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold ${
-                            highlight ? 'bg-white text-yellow-600' : 'bg-green-100 text-green-600'
-                          }`}
-                        >
-                          ✓
-                        </span>
-                        {f}
-                      </li>
+                <div className="wa-msg received">
+                  <div className="wa-bubble">
+                    Namaste! 🙏 Main Kiara hoon.<br />Aap kya banana chahte hain?
+                    <br /><br />
+                    {[
+                      "Model par jewelry dikhao",
+                      "Catalogue image banao",
+                      "Gemstone colour badlo",
+                      "Social media post banao",
+                      "Diamond rate pata karo",
+                      "Aaj ka gold/silver rate"
+                    ].map(item => (
+                      <div className="wa-menu-item" key={item}>
+                        <span className="wa-menu-arrow">→</span>
+                        <span>{item}</span>
+                      </div>
                     ))}
-                  </ul>
-
-                  <a
-                    href="#"
-                    className={`block w-full py-3.5 rounded-2xl font-bold text-center text-sm transition-all hover:opacity-90 hover:scale-105 ${
-                      highlight ? 'bg-white text-yellow-700' : 'text-white'
-                    }`}
-                    style={!highlight ? { backgroundColor: GOLD } : {}}
-                  >
-                    {cta} →
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-10 p-6 bg-gray-50 rounded-2xl max-w-2xl mx-auto">
-            <p className="text-sm text-gray-600">
-              🎉 <strong>Sab plans mein 7-day free trial included hai.</strong>{' '}
-              No credit card required. Monthly ya annual billing — aapki choice.
-              Annual billing pe <span style={{ color: GOLD }} className="font-bold">20% extra discount</span>.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Trust Section ── */}
-      <section className="py-24 px-4 bg-gray-950 text-white text-center">
-        <div className="max-w-3xl mx-auto">
-          <div className="text-6xl mb-8">🔒</div>
-          <h2 className="text-3xl sm:text-5xl font-black mb-6 leading-tight">
-            Your designs stay yours.{' '}
-            <span style={{ color: GOLD }}>Always.</span>
-          </h2>
-          <p className="text-gray-300 text-lg mb-4 leading-relaxed">
-            Aapki jewelry designs — aapki mehnat, aapka dhandha, aapka future.
-          </p>
-          <p className="text-gray-400 leading-relaxed mb-10">
-            Hum kabhi bhi aapka data share, sell, ya kisi aur ke liye use nahin karte.{' '}
-            <strong className="text-white">End-to-end encryption</strong> se protect hain aapke designs —
-            upload se lekar delivery tak. Aur 30 din baad automatically delete.
-          </p>
-
-          <div className="flex flex-wrap justify-center gap-3 mb-10">
-            {trustPoints.map(({ icon, label }) => (
-              <div
-                key={label}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border border-gray-700 bg-gray-900 text-gray-300"
-              >
-                <span>{icon}</span>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-
-          <blockquote className="border-l-4 border-yellow-400 pl-6 text-left max-w-xl mx-auto">
-            <p className="text-gray-300 italic text-lg leading-relaxed">
-              &ldquo;Pehle darr lagta tha designs online bhejne mein. Karat pe aake confidence aaya —
-              unka encryption aur privacy policy genuine hai.&rdquo;
-            </p>
-            <footer className="mt-3 text-sm text-gray-500">
-              — Meena Agarwal, Jaipur Jewels
-            </footer>
-          </blockquote>
-        </div>
-      </section>
-
-      {/* ── FAQ ── */}
-      <section id="faq" className="py-24 px-4 bg-white">
-        <div className="max-w-3xl mx-auto">
-          <h2 className="text-3xl sm:text-4xl font-black text-gray-900 text-center mb-3">
-            Sawaal Jawab
-          </h2>
-          <p className="text-gray-500 text-center mb-14 text-lg">
-            Aksar pooche jaane wale sawaal — Hindi mein
-          </p>
-
-          <div className="space-y-3">
-            {faqs.map(({ q, a }, i) => (
-              <div
-                key={i}
-                className="rounded-2xl border border-gray-100 overflow-hidden transition-all hover:border-yellow-200"
-              >
-                <button
-                  className="w-full flex justify-between items-center p-6 text-left font-semibold text-gray-900 hover:bg-gray-50 transition-colors"
-                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                >
-                  <span className="pr-4 leading-snug">{q}</span>
-                  <span
-                    className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xl font-light transition-transform border"
-                    style={{
-                      color: GOLD,
-                      borderColor: openFaq === i ? GOLD : '#E5E7EB',
-                      backgroundColor: openFaq === i ? '#FFF9E6' : 'white',
-                      transform: openFaq === i ? 'rotate(45deg)' : 'none',
-                    }}
-                  >
-                    +
-                  </span>
-                </button>
-
-                {openFaq === i && (
-                  <div className="px-6 pb-6 text-gray-500 leading-relaxed text-sm border-t border-gray-100 pt-4">
-                    {a}
+                    <div className="wa-bubble-time">11:11 AM</div>
                   </div>
-                )}
+                </div>
+
+                <div className="wa-msg sent">
+                  <div className="wa-bubble">
+                    Model par jewelry dikhao
+                    <div className="wa-bubble-time">11:11 AM <span className="wa-ticks">✓✓</span></div>
+                  </div>
+                </div>
+
+                <div className="wa-msg received">
+                  <div className="wa-bubble">
+                    Bilkul! Apni jewelry ki photo bhejiye 📸
+                    <div className="wa-bubble-time">11:11 AM</div>
+                  </div>
+                </div>
+
+                <div className="wa-msg sent">
+                  <div className="wa-photo-bubble">
+                    <div className="wa-photo-inner">
+                      <span className="photo-icon">📷</span>
+                      <span className="photo-label">jewelry photo</span>
+                    </div>
+                    <div className="wa-photo-caption">11:12 AM <span className="wa-ticks">✓✓</span></div>
+                  </div>
+                </div>
+
+                <div className="wa-msg received">
+                  <div className="wa-result-bubble" style={{position:"relative"}}>
+                    <div className="wa-result-inner">
+                      <span className="result-icon">🖼️</span>
+                      <span className="result-label">model-shoot.jpg</span>
+                    </div>
+                    <div className="wa-result-caption">✨ Taiyaar hai! Studio quality image ready.</div>
+                    <div className="wa-result-time">11:13 AM</div>
+                  </div>
+                </div>
+              </div>
+              <div className="wa-input-bar">
+                <div className="wa-input-field">
+                  <span>😊</span>
+                  <span style={{flex:1,color:"rgba(0,0,0,0.3)"}}>Message</span>
+                  <span>📎</span>
+                  <span>📷</span>
+                </div>
+                <div className="wa-send-btn">🎤</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FEATURES */}
+      <section className="features-section reveal">
+        <div className="features-header">
+          <p className="section-eyebrow">6 Powerful Features</p>
+          <h2 className="section-h2">Everything your jewelry<br />business <em>needs</em></h2>
+          <p className="section-sub">All on WhatsApp. No extra apps. No technical knowledge required.</p>
+        </div>
+        <div className="features-grid">
+          {features.map(f => (
+            <div className="feature-card" key={f.title}>
+              <span className="feature-icon">{f.icon}</span>
+              <div className="feature-title">{f.title}</div>
+              <p className="feature-desc">{f.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* INDIA */}
+      <section className="india-section reveal">
+        <p className="section-eyebrow" style={{color:"rgba(255,255,255,0.5)"}}>Built Different</p>
+        <h2 className="section-h2">Built for <em>Polki. Kundan.</em><br />Meenakari. Jadau. Temple.</h2>
+        <p className="india-desc">Most jewelry AI tools are built for western jewelry. Kiara is built specifically for Indian jewelry — the kind your customers actually buy.</p>
+        <div className="india-badges">
+          {[
+            { icon: "🇮🇳", label: "Made in India" },
+            { icon: "💛", label: "Understands Indian Jewelry" },
+            { icon: "💬", label: "Hindi & English" },
+            { icon: "🔒", label: "Your Designs Stay Yours" }
+          ].map(b => (
+            <div className="india-badge" key={b.label}>
+              <div className="india-badge-icon">{b.icon}</div>
+              <div className="india-badge-label">{b.label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* TRUST */}
+      <section className="trust-section reveal">
+        <p className="section-eyebrow">100% Secure</p>
+        <h2 className="section-h2">Your designs stay <em>yours.</em><br />Always.</h2>
+        <div className="trust-lines">
+          <p className="trust-line"><strong>We never save</strong> your jewelry photos.</p>
+          <p className="trust-line"><strong>We never share</strong> them with anyone.</p>
+          <p className="trust-line"><strong>We never sell</strong> them.</p>
+          <p className="trust-line">What you send on WhatsApp stays <em>between you and Kiara.</em></p>
+          <p className="trust-line">No one — <strong>not even us</strong> — can see your designs.</p>
+        </div>
+        <p className="trust-secret">Your secret designs stay secret.</p>
+        <div className="trust-icons">
+          {[{ icon: "🔒", label: "Never stored" }, { icon: "🚫", label: "Never shared" }, { icon: "💯", label: "100% private" }].map(t => (
+            <div className="trust-icon-item" key={t.label}>
+              <div className="trust-icon-circle">{t.icon}</div>
+              <span className="trust-icon-label">{t.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* PRICING */}
+      <section className="pricing-section reveal" id="pricing">
+        <div style={{position:"relative",zIndex:1}}>
+          <div className="pricing-header">
+            <p className="section-eyebrow">Simple Pricing</p>
+            <h2 className="section-h2">Honest prices.<br /><em>No surprises.</em></h2>
+            <p className="section-sub">Try 15 images free. Not satisfied? Full refund. No questions asked.</p>
+            <div className="pricing-trial-badge">✓ 15-image Risk Free Trial — Start today</div>
+          </div>
+          <div className="pricing-grid">
+            {pricing.map(plan => (
+              <div className={`price-card ${plan.featured ? "featured" : ""}`} key={plan.plan}>
+                <div className="price-plan">{plan.plan}</div>
+                <div className="price-original">{plan.original}</div>
+                <div className="price-amount">{plan.amount}</div>
+                <div className="price-period">/month</div>
+                <div className="price-per-image">{plan.perImage}</div>
+                <ul className="price-features">
+                  {plan.features.map(f => <li key={f}>{f}</li>)}
+                </ul>
+                <button className={`price-btn ${plan.featured ? "price-btn-solid" : "price-btn-outline"}`} onClick={() => setShowModal(true)}>
+                  Start Free Trial
+                </button>
               </div>
             ))}
           </div>
+          <p style={{textAlign:"center",color:"rgba(255,255,255,0.25)",fontSize:"13px",marginTop:"32px",position:"relative",zIndex:1}}>
+            *All plans include all 6 features. Annual billing available at 20% discount.
+          </p>
         </div>
       </section>
 
-      {/* ── Testimonials ── */}
-      <section className="py-20 px-4" style={{ backgroundColor: CREAM }}>
-        <div className="max-w-5xl mx-auto text-center">
-          <h2 className="text-3xl font-black text-gray-900 mb-12">
-            Unka Kehna Hai
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[
-              {
-                name: 'Ramesh Mehta',
-                location: 'Surat, Gujarat',
-                text: 'Pehle ek photo ke liye ₹1500 deta tha aur 3 din wait karta tha. Ab 60 rupaye mein 60 seconds mein. Yaar, yeh toh cheating hai!',
-              },
-              {
-                name: 'Sunita Sharma',
-                location: 'Jaipur, Rajasthan',
-                text: 'Festival season mein 500 designs ka catalog ek raat mein ready ho gaya. Mera wholesaler toh believe hi nahin kar raha tha.',
-              },
-              {
-                name: 'Arjun Krishnan',
-                location: 'Chennai, Tamil Nadu',
-                text: 'Instagram par followers 3x ho gaye jab se roz nayi photos daal raha hoon. Karat ne mera social media game badal diya.',
-              },
-            ].map(({ name, location, text }) => (
-              <div key={name} className="bg-white rounded-3xl p-7 text-left shadow-sm hover:shadow-md transition-shadow border border-gray-100">
-                <div className="flex gap-0.5 mb-4">
-                  {[...Array(5)].map((_, i) => (
-                    <span key={i} style={{ color: GOLD }}>★</span>
-                  ))}
-                </div>
-                <p className="text-gray-600 text-sm leading-relaxed mb-5 italic">&ldquo;{text}&rdquo;</p>
-                <div>
-                  <div className="font-bold text-gray-900 text-sm">{name}</div>
-                  <div className="text-gray-400 text-xs">{location}</div>
-                </div>
+      {/* FAQ */}
+      <section className="faq-section reveal" id="faq">
+        <div className="faq-inner">
+          <div className="faq-header">
+            <p className="section-eyebrow">FAQ</p>
+            <h2 className="section-h2">Aapke sawaal.<br /><em>Hamare jawab.</em></h2>
+          </div>
+          {faqs.map((faq, i) => (
+            <div className="faq-item" key={i}>
+              <button className="faq-question" onClick={() => setOpenFaq(openFaq === i ? null : i)}>
+                <span className="faq-q-text">{faq.q}</span>
+                <span className={`faq-icon ${openFaq === i ? "open" : ""}`}>+</span>
+              </button>
+              <div className={`faq-answer ${openFaq === i ? "open" : ""}`}>
+                <p className="faq-a-text">{faq.a}</p>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* ── Final CTA ── */}
-      <section className="py-24 px-4 text-center" style={{ backgroundColor: '#1A1A1A' }}>
-        <div className="max-w-3xl mx-auto">
-          <div className="text-5xl mb-6">✦</div>
-          <h2 className="text-3xl sm:text-5xl font-black text-white mb-5 leading-tight">
-            Ab bas karo studio pe
-            <br />
-            <span style={{ color: GOLD }}>paisa barbad karna</span>
-          </h2>
-          <p className="text-gray-400 text-lg mb-10 leading-relaxed">
-            Aaj se hi shuru karo. 7 din free. Koi commitment nahin.
-            <br />
-            <span className="text-gray-300 font-medium">500+ jewelers ne already shuru kar diya hai.</span>
-          </p>
-          <a
-            href="#pricing"
-            className="inline-flex items-center gap-3 px-10 py-5 rounded-full text-xl font-black text-white shadow-2xl hover:scale-105 transition-all"
-            style={{ backgroundColor: GOLD }}
-          >
-            Free Trial Shuru Karo ✦
-          </a>
-          <p className="mt-6 text-sm text-gray-600">
-            ✓ No credit card &nbsp;·&nbsp; ✓ 7-day free trial &nbsp;·&nbsp; ✓ Cancel anytime
-          </p>
-        </div>
+      {/* FINAL CTA */}
+      <section className="cta-section reveal">
+        <p className="section-eyebrow" style={{color:"rgba(26,18,9,0.5)"}}>Get Started Today</p>
+        <h2 className="section-h2"><em>Ek photo.</em> Ek minute.<br />Ek catalog.</h2>
+        <p>Join 100+ Indian jewelers who stopped spending lakhs on shoots.</p>
+        <button className="btn-cta-dark" onClick={() => setShowModal(true)}>Start Free — 15 Images</button>
+        <p className="cta-note">No credit card required · Full refund guarantee</p>
       </section>
 
-      {/* ── Footer ── */}
-      <footer className="py-12 px-4 bg-gray-950 text-gray-400">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
-            <div>
-              <div className="text-2xl font-black mb-3" style={{ color: GOLD }}>✦ Karat</div>
-              <p className="text-sm text-gray-500 leading-relaxed">
-                India&apos;s AI-powered jewelry catalog platform. Studio quality, WhatsApp simplicity.
-              </p>
+      {/* FOOTER */}
+      <footer className="footer">
+        <div className="footer-top">
+          <div>
+            <div className="footer-logo">Kiara</div>
+            <div className="footer-tagline">One photo. One minute. One catalog.</div>
+          </div>
+          <div className="footer-links">
+            <div className="footer-col">
+              <h4>Product</h4>
+              <a href="#features">Features</a>
+              <a href="#pricing">Pricing</a>
+              <a href="#faq">FAQ</a>
             </div>
-            <div>
-              <h4 className="font-bold text-gray-300 text-sm mb-3">Product</h4>
-              <ul className="space-y-2 text-sm">
-                {['Features', 'Pricing', 'How It Works', 'API Access'].map((item) => (
-                  <li key={item}>
-                    <a href="#" className="hover:text-yellow-400 transition-colors">{item}</a>
-                  </li>
-                ))}
-              </ul>
+            <div className="footer-col">
+              <h4>Company</h4>
+              <a href="mailto:hello@kiara.ai">Contact</a>
+              <a href="#">Privacy Policy</a>
+              <a href="#">Terms of Service</a>
             </div>
-            <div>
-              <h4 className="font-bold text-gray-300 text-sm mb-3">Support</h4>
-              <ul className="space-y-2 text-sm">
-                {['WhatsApp Support', 'Documentation', 'Contact Us', 'Status'].map((item) => (
-                  <li key={item}>
-                    <a href="#" className="hover:text-yellow-400 transition-colors">{item}</a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-bold text-gray-300 text-sm mb-3">Legal</h4>
-              <ul className="space-y-2 text-sm">
-                {['Privacy Policy', 'Terms of Service', 'Refund Policy', 'Data Security'].map((item) => (
-                  <li key={item}>
-                    <a href="#" className="hover:text-yellow-400 transition-colors">{item}</a>
-                  </li>
-                ))}
-              </ul>
+            <div className="footer-col">
+              <h4>Contact</h4>
+              <a href="mailto:hello@kiara.ai">hello@kiara.ai</a>
+              <a href="#">WhatsApp</a>
+              <a href="#">Instagram</a>
             </div>
           </div>
-
-          <div className="border-t border-gray-800 pt-8 flex flex-col sm:flex-row justify-between items-center gap-4">
-            <p className="text-xs text-gray-600">
-              © 2025 Karat. All rights reserved. Made with ♥ in India 🇮🇳
-            </p>
-            <p className="text-xs text-gray-600">
-              GST No: 27XXXXX1234X1ZX &nbsp;·&nbsp; MSME Registered
-            </p>
-          </div>
+        </div>
+        <div className="footer-bottom">
+          <div className="footer-made">Made with 💛 in India 🇮🇳</div>
+          <div>© 2026 Kiara. All rights reserved.</div>
         </div>
       </footer>
-    </main>
-  )
+
+      {/* WA FLOAT */}
+      <a href="https://wa.me/919999999999?text=Hi%20Kiara!%20I'd%20like%20to%20start%20my%20free%20trial." className="wa-float" target="_blank" rel="noopener noreferrer">
+        💬
+        <span className="wa-tooltip">Chat with Kiara</span>
+      </a>
+
+      {/* MODAL */}
+      {showModal && (
+        <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setShowModal(false)}>
+          <div className="modal">
+            <button className="modal-close" onClick={() => setShowModal(false)}>×</button>
+            {submitted ? (
+              <div className="modal-success">
+                <div className="success-icon">🎉</div>
+                <h3>Shukriya, {form.name}!</h3>
+                <p>We&apos;ll connect you to Kiara on WhatsApp within 24 hours. Your 15 free images are waiting.</p>
+              </div>
+            ) : (
+              <>
+                <h3>Start Free Today</h3>
+                <p>15 images free. No credit card. Full refund if not satisfied.</p>
+                <form onSubmit={handleSubmit}>
+                  <div className="form-field">
+                    <label>Your Name</label>
+                    <input type="text" placeholder="Ramesh Mehta" value={form.name} onChange={e => setForm({...form, name: e.target.value})} required />
+                  </div>
+                  <div className="form-field">
+                    <label>WhatsApp Number</label>
+                    <input type="tel" placeholder="+91 98765 43210" value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} required />
+                  </div>
+                  <div className="form-field">
+                    <label>Your City</label>
+                    <select value={form.city} onChange={e => setForm({...form, city: e.target.value})} required>
+                      <option value="">Select your city</option>
+                      {["Mumbai","Surat","Jaipur","Delhi","Hyderabad","Chennai","Kolkata","Ahmedabad","Other"].map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button type="submit" className="btn-primary form-submit">Get My 15 Free Images →</button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
